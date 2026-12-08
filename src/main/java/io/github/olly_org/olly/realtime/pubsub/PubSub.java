@@ -10,7 +10,10 @@ public interface PubSub {
   /** Sends the payload to every current subscriber of the channel, on any instance. */
   void publish(String channel, byte[] payload);
 
-  /** Delivers future messages on the channel to the listener until the subscription is closed. */
+  /**
+   * Delivers future messages on the channel to the listener until the subscription is closed. A
+   * listener that throws doesn't stop delivery to the others.
+   */
   Subscription subscribe(String channel, Consumer<byte[]> listener);
 
   /** Stops delivery to one listener. */
