@@ -19,28 +19,26 @@ class OllyPropertiesTests {
 
   @Test
   void defaultsToStandaloneWithEveryRoleInMemory() {
-    runner.run(
-        context -> {
-          OllyProperties properties = context.getBean(OllyProperties.class);
-          assertThat(properties.mode()).isEqualTo(Mode.STANDALONE);
-          assertThat(properties.node().roles())
-              .containsExactlyInAnyOrder(Role.API, Role.CORE, Role.GATEWAY);
-          assertThat(properties.node().runsAllRoles()).isTrue();
-          assertThat(properties.pubsub().type()).isEqualTo(PubSubSettings.Type.IN_MEMORY);
-          assertThat(properties.eventLog().type()).isEqualTo(EventLogSettings.Type.IN_MEMORY);
-        });
+    runner.run(context -> {
+      OllyProperties properties = context.getBean(OllyProperties.class);
+      assertThat(properties.mode()).isEqualTo(Mode.STANDALONE);
+      assertThat(properties.node().roles())
+          .containsExactlyInAnyOrder(Role.API, Role.CORE, Role.GATEWAY);
+      assertThat(properties.node().runsAllRoles()).isTrue();
+      assertThat(properties.pubsub().type()).isEqualTo(PubSubSettings.Type.IN_MEMORY);
+      assertThat(properties.eventLog().type()).isEqualTo(EventLogSettings.Type.IN_MEMORY);
+    });
   }
 
   @Test
   void bindsKebabCaseValues() {
     runner
         .withPropertyValues("olly.pubsub.type=redis", "olly.event-log.type=in-memory")
-        .run(
-            context -> {
-              OllyProperties properties = context.getBean(OllyProperties.class);
-              assertThat(properties.pubsub().type()).isEqualTo(PubSubSettings.Type.REDIS);
-              assertThat(properties.eventLog().type()).isEqualTo(EventLogSettings.Type.IN_MEMORY);
-            });
+        .run(context -> {
+          OllyProperties properties = context.getBean(OllyProperties.class);
+          assertThat(properties.pubsub().type()).isEqualTo(PubSubSettings.Type.REDIS);
+          assertThat(properties.eventLog().type()).isEqualTo(EventLogSettings.Type.IN_MEMORY);
+        });
   }
 
   @Test
@@ -72,13 +70,12 @@ class OllyPropertiesTests {
             "olly.node.roles=gateway",
             "olly.pubsub.type=redis",
             "olly.event-log.type=kafka")
-        .run(
-            context -> {
-              OllyProperties properties = context.getBean(OllyProperties.class);
-              assertThat(properties.mode()).isEqualTo(Mode.CLUSTER);
-              assertThat(properties.node().roles()).containsExactly(Role.GATEWAY);
-              assertThat(properties.node().runsAllRoles()).isFalse();
-            });
+        .run(context -> {
+          OllyProperties properties = context.getBean(OllyProperties.class);
+          assertThat(properties.mode()).isEqualTo(Mode.CLUSTER);
+          assertThat(properties.node().roles()).containsExactly(Role.GATEWAY);
+          assertThat(properties.node().runsAllRoles()).isFalse();
+        });
   }
 
   @Test
@@ -98,22 +95,20 @@ class OllyPropertiesTests {
   @Test
   void bindsFromEnvironmentVariables() {
     runner
-        .withInitializer(
-            context ->
-                TestPropertyValues.of(
-                        "OLLY_MODE=cluster",
-                        "OLLY_NODE_ROLES=api,core",
-                        "OLLY_PUBSUB_TYPE=redis",
-                        "OLLY_EVENTLOG_TYPE=kafka")
-                    .applyTo(context.getEnvironment(), TestPropertyValues.Type.SYSTEM_ENVIRONMENT))
-        .run(
-            context -> {
-              OllyProperties properties = context.getBean(OllyProperties.class);
-              assertThat(properties.mode()).isEqualTo(Mode.CLUSTER);
-              assertThat(properties.node().roles()).containsExactlyInAnyOrder(Role.API, Role.CORE);
-              assertThat(properties.pubsub().type()).isEqualTo(PubSubSettings.Type.REDIS);
-              assertThat(properties.eventLog().type()).isEqualTo(EventLogSettings.Type.KAFKA);
-            });
+        .withInitializer(context ->
+            TestPropertyValues.of(
+                    "OLLY_MODE=cluster",
+                    "OLLY_NODE_ROLES=api,core",
+                    "OLLY_PUBSUB_TYPE=redis",
+                    "OLLY_EVENTLOG_TYPE=kafka")
+                .applyTo(context.getEnvironment(), TestPropertyValues.Type.SYSTEM_ENVIRONMENT))
+        .run(context -> {
+          OllyProperties properties = context.getBean(OllyProperties.class);
+          assertThat(properties.mode()).isEqualTo(Mode.CLUSTER);
+          assertThat(properties.node().roles()).containsExactlyInAnyOrder(Role.API, Role.CORE);
+          assertThat(properties.pubsub().type()).isEqualTo(PubSubSettings.Type.REDIS);
+          assertThat(properties.eventLog().type()).isEqualTo(EventLogSettings.Type.KAFKA);
+        });
   }
 
   private static void assertFailsMentioning(AssertableApplicationContext context, String property) {

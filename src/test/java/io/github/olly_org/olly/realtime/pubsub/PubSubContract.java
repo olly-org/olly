@@ -39,11 +39,10 @@ public abstract class PubSubContract {
     pubSub.publish("poll.1", "hello".getBytes(UTF_8));
 
     await()
-        .untilAsserted(
-            () -> {
-              assertThat(first).containsExactly("hello");
-              assertThat(second).containsExactly("hello");
-            });
+        .untilAsserted(() -> {
+          assertThat(first).containsExactly("hello");
+          assertThat(second).containsExactly("hello");
+        });
   }
 
   @Test
