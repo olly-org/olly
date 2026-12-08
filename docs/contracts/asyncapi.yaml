@@ -1,0 +1,38 @@
+asyncapi: 3.0.0
+info:
+  title: Olly realtime
+  version: 0.1.0
+  description: Live updates Olly sends to clients over WebSocket and SSE. Draft; not implemented yet.
+channels:
+  pollTally:
+    address: polls/{pollId}/tally
+    parameters:
+      pollId:
+        description: Poll id (UUID).
+    messages:
+      tallySnapshot:
+        $ref: '#/components/messages/TallySnapshot'
+operations:
+  sendPollTally:
+    action: send
+    channel:
+      $ref: '#/channels/pollTally'
+components:
+  messages:
+    TallySnapshot:
+      payload:
+        type: object
+        required: [pollId, seq, counts]
+        properties:
+          pollId:
+            type: string
+            format: uuid
+          seq:
+            type: integer
+            format: int64
+            description: Increases with every snapshot. Clients drop any snapshot older than the one they have.
+          counts:
+            type: object
+            additionalProperties:
+              type: integer
+              format: int64

@@ -3,6 +3,16 @@ Olly (Open Live Interactions)
 
 Status: Early development, not usable yet.
 
+## Quick start
+
+```sh
+./gradlew bootRun
+curl -i -X POST localhost:8080/api/v1/sessions -H 'Content-Type: application/json' -d '{"kind":"poll"}'
+```
+
+The REST API is documented at `/swagger-ui.html` and the GraphQL endpoint is `/graphql`.
+Available session kinds are listed at `/api/v1/session-kinds` and by the `sessionKinds` GraphQL query.
+
 ## Configuration
 
 With no configuration, Olly runs as a single standalone instance:

@@ -26,3 +26,5 @@ For more information on ADRs, read [this blog post by Michael Nygard](https://co
 | [0007](0007-put-infrastructure-behind-ports.md) | Put infrastructure behind ports with two adapters each | Accepted |
 | [0008](0008-use-event-log-in-and-pubsub-out.md) | Send input through an event log and output through pub/sub | Accepted |
 | [0009](0009-model-aggregates-with-spring-data-jdbc.md) | Model aggregates with Spring Data JDBC | Accepted |
+| [0010](0010-expose-rest-and-graphql-over-shared-services.md) | Expose REST and GraphQL from each module over shared services | Accepted |
+| [0011](0011-gate-entry-points-by-role.md) | Gate entry points by deployment role | Accepted |
