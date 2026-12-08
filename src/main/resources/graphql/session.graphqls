@@ -1,0 +1,34 @@
+type Query {
+  session(id: ID!): Session
+  sessionByJoinCode(code: String!): Session
+  sessionKinds: [SessionKindInfo!]!
+}
+
+type Mutation{
+  createSession(input: CreateSessionInput!): Session!
+}
+
+input CreateSessionInput {
+  "A kind from sessionKinds, such as poll."
+  kind: String!
+}
+
+type Session {
+  id: ID!
+  joinCode: String!
+  "Open set: clients must handle kinds they don't recognise."
+  kind: String!
+  state: SessionState!
+  "ISO-8601 instant in UTC."
+  createdAt: String!
+}
+
+enum SessionState {
+  OPEN
+  CLOSED
+}
+
+type SessionKindInfo {
+  id: String!
+  displayName: String!
+}
