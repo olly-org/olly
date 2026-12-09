@@ -27,7 +27,7 @@ abstract class AbstractMigrationTests {
   @Test
   void appliesEveryMigration() {
     assertThat(flyway.info().pending()).isEmpty();
-    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("3");
+    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("4");
   }
 
   @Test
@@ -94,11 +94,56 @@ abstract class AbstractMigrationTests {
         .isInstanceOf(DataIntegrityViolationException.class);
   }
 
-  private void insertSession(String joinCode, String kind, String state) {
-    insertSession(joinCode, "OPEN".equals(state) ? joinCode : null, kind, state);
+  @Test
+  @Transactional
+  void acceptsPluginInteractionKindsWithoutMigration() {
+    insertInteraction(insertSession("INT234", "poll", "OPEN"), "acme.bingo", "DRAFT");
+
+    Integer count =
+        jdbc.queryForObject(
+            "SELECT count(*) FROM interactions WHERE kind = 'acme.bingo'", Integer.class);
+    assertThat(count).isEqualTo(1);
   }
 
-  private void insertSession(String joinCode, String liveJoinCode, String kind, String state) {
+  @Test
+  @Transactional
+  void rejectsUnknownInteractionState() {
+    UUID sessionId = insertSession("INT234", "poll", "OPEN");
+
+    assertThatThrownBy(() -> insertInteraction(sessionId, "poll", "PAUSED"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @Transactional
+  void rejectsInteractionsOfUnknownSessions() {
+    assertThatThrownBy(() -> insertInteraction(UUID.randomUUID(), "poll", "DRAFT"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  private void insertInteraction(UUID sessionId, String kind, String state) {
+    OffsetDateTime now = OffsetDateTime.now();
+    jdbc.update(
+        """
+        INSERT INTO interactions
+            (id, tenant_id, session_id, kind, definition, state, version, created_at, updated_at)
+        VALUES (?, ?, ?, ?, '{}', ?, 0, ?, ?)
+        """,
+        UUID.randomUUID(),
+        DEFAULT_TENANT_ID,
+        sessionId,
+        kind,
+        state,
+        now,
+        now);
+  }
+
+  private UUID insertSession(String joinCode, String kind, String state) {
+    return insertSession(joinCode, "OPEN".equals(state) ? joinCode : null, kind, state);
+  }
+
+  private UUID insertSession(String joinCode, String liveJoinCode, String kind, String state) {
+    UUID id = UUID.randomUUID();
     OffsetDateTime now = OffsetDateTime.now();
     jdbc.update(
         """
@@ -106,7 +151,7 @@ abstract class AbstractMigrationTests {
             (id, tenant_id, join_code, live_join_code, kind, state, version, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
         """,
-        UUID.randomUUID(),
+        id,
         DEFAULT_TENANT_ID,
         joinCode,
         liveJoinCode,
@@ -114,5 +159,6 @@ abstract class AbstractMigrationTests {
         state,
         now,
         now);
+    return id;
   }
 }
