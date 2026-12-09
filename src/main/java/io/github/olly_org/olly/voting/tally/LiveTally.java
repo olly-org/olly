@@ -3,9 +3,13 @@ package io.github.olly_org.olly.voting.tally;
 import io.github.olly_org.olly.ConditionalOnRole;
 import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
 import io.github.olly_org.olly.realtime.pubsub.PubSub;
+import io.github.olly_org.olly.session.InteractionKind;
 import io.github.olly_org.olly.session.InteractionOpened;
 import io.github.olly_org.olly.voting.ingest.Vote;
 import io.github.olly_org.olly.voting.ingest.VoteLog;
+import io.github.olly_org.olly.voting.stage.Aggregate;
+import io.github.olly_org.olly.voting.stage.Recipe;
+import io.github.olly_org.olly.voting.stage.Recipes;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -13,7 +17,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.LongAdder;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,23 +24,25 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Counts each participant's current choice from the vote log and publishes a snapshot of every
- * interaction whose counts changed, at most every {@value #PUBLISH_INTERVAL_MS} ms.
+ * Counts the vote log with each kind's {@link Recipe#aggregator()} and publishes a snapshot of
+ * every interaction whose counts changed, at most every {@value #PUBLISH_INTERVAL_MS} ms.
  */
 @ConditionalOnRole(Role.CORE)
 @Component
 class LiveTally implements SmartLifecycle {
   static final long PUBLISH_INTERVAL_MS = 250;
 
-  private final Map<UUID, Counts> tallies = new ConcurrentHashMap<>();
+  private final Map<UUID, Live> tallies = new ConcurrentHashMap<>();
   private final VoteLog log;
+  private final Recipes recipes;
   private final TallyView view;
   private final PubSub pubSub;
   private final JsonMapper json;
   private VoteLog.Subscription subscription;
 
-  LiveTally(VoteLog log, TallyView view, PubSub pubSub, JsonMapper json) {
+  LiveTally(VoteLog log, Recipes recipes, TallyView view, PubSub pubSub, JsonMapper json) {
     this.log = log;
+    this.recipes = recipes;
     this.view = view;
     this.pubSub = pubSub;
     this.json = json;
@@ -63,16 +68,18 @@ class LiveTally implements SmartLifecycle {
 
   @ApplicationModuleListener
   void on(InteractionOpened event) {
-    counts(event.interactionId()).offer(event.choices());
+    if (recipes.find(event.kind()).isPresent()) {
+      live(event.interactionId(), event.kind()).offer(event.choices());
+    }
   }
 
   void count(Vote vote) {
-    counts(vote.interactionId()).count(vote);
+    live(vote.interactionId(), vote.kind()).apply(vote);
   }
 
   @Scheduled(fixedDelay = PUBLISH_INTERVAL_MS)
   synchronized void publishChanges() {
-    tallies.values().forEach(counts -> counts.snapshotIfChanged().ifPresent(this::publish));
+    tallies.values().forEach(live -> live.snapshotIfChanged().ifPresent(this::publish));
   }
 
   private void publish(TallySnapshot snapshot) {
@@ -81,42 +88,42 @@ class LiveTally implements SmartLifecycle {
         TallySnapshot.channel(snapshot.interactionId()), json.writeValueAsBytes(snapshot));
   }
 
-  private Counts counts(UUID interactionId) {
-    return tallies.computeIfAbsent(interactionId, Counts::new);
+  private Live live(UUID interactionId, InteractionKind kind) {
+    return tallies.computeIfAbsent(
+        interactionId,
+        id -> {
+          Recipe recipe =
+              recipes
+                  .find(kind)
+                  .orElseThrow(() ->
+                      new IllegalStateException("No recipe for interaction kind '" + kind + "'."));
+          return new Live(id, recipe.aggregator().start());
+        });
   }
 
-  /** One interaction's counts. Votes arrive on many threads; snapshots are taken on one. */
-  private static final class Counts {
+  /** One interaction's count, plus what has changed since its last snapshot. */
+  private static final class Live {
     private final UUID interactionId;
-    private final Map<String, LongAdder> byChoice = new ConcurrentHashMap<>();
-    private final Map<UUID, String> currentChoice = new ConcurrentHashMap<>();
+    private final Aggregate aggregate;
+    private final Set<String> offered = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean changed = new AtomicBoolean();
     private long seq;
 
-    Counts(UUID interactionId) {
+    Live(UUID interactionId, Aggregate aggregate) {
       this.interactionId = interactionId;
+      this.aggregate = aggregate;
     }
 
     /** Adds choices with no votes yet, so snapshots list them with a count of zero. */
     void offer(Set<String> choices) {
-      choices.forEach(this::adder);
+      offered.addAll(choices);
       changed.set(true);
     }
 
-    /** A participant's new vote replaces their previous one. */
-    void count(Vote vote) {
-      currentChoice.compute(
-          vote.participantId(),
-          (participant, previous) -> {
-            if (!vote.choice().equals(previous)) {
-              adder(vote.choice()).increment();
-              if (previous != null) {
-                adder(previous).decrement();
-              }
-              changed.set(true);
-            }
-            return vote.choice();
-          });
+    void apply(Vote vote) {
+      if (aggregate.apply(vote)) {
+        changed.set(true);
+      }
     }
 
     Optional<TallySnapshot> snapshotIfChanged() {
@@ -124,12 +131,9 @@ class LiveTally implements SmartLifecycle {
         return Optional.empty();
       }
       Map<String, Long> counts = new HashMap<>();
-      byChoice.forEach((choice, adder) -> counts.put(choice, adder.sum()));
+      offered.forEach(choice -> counts.put(choice, 0L));
+      counts.putAll(aggregate.counts());
       return Optional.of(new TallySnapshot(interactionId, ++seq, counts));
-    }
-
-    private LongAdder adder(String choice) {
-      return byChoice.computeIfAbsent(choice, _ -> new LongAdder());
     }
   }
 }

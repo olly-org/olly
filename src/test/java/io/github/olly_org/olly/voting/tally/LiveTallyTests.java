@@ -3,9 +3,11 @@ package io.github.olly_org.olly.voting.tally;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.olly_org.olly.realtime.pubsub.PubSub;
+import io.github.olly_org.olly.session.InteractionKind;
 import io.github.olly_org.olly.session.InteractionOpened;
 import io.github.olly_org.olly.voting.ingest.Vote;
 import io.github.olly_org.olly.voting.ingest.VoteLog;
+import io.github.olly_org.olly.voting.stage.TestRecipes;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -38,9 +40,9 @@ class LiveTallyTests {
   @BeforeEach
   void setUp() {
     PubSub pubSub = new RecordingPubSub(TallySnapshot.channel(INTERACTION), published);
-    tally = new LiveTally(log, view, pubSub, json);
+    tally = new LiveTally(log, TestRecipes.builtIn(), view, pubSub, json);
     tally.start();
-    tally.on(new InteractionOpened(INTERACTION, UUID.randomUUID(), CHOICES));
+    tally.on(new InteractionOpened(INTERACTION, UUID.randomUUID(), InteractionKind.POLL, CHOICES));
   }
 
   @AfterEach
@@ -130,7 +132,8 @@ class LiveTallyTests {
   }
 
   private static Vote vote(UUID participant, String choice) {
-    return new Vote(UUID.randomUUID(), INTERACTION, participant, choice, Instant.now());
+    return new Vote(
+        UUID.randomUUID(), INTERACTION, InteractionKind.POLL, participant, choice, Instant.now());
   }
 
   private static Map<String, Long> counts(long one, long two, long three) {

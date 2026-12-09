@@ -115,7 +115,10 @@ abstract class AbstractInteractionServiceTests {
     assertThat(events.stream(InteractionOpened.class))
         .containsExactly(
             new InteractionOpened(
-                interaction.getId(), TenantContext.DEFAULT_TENANT_ID, Set.of("1", "2")));
+                interaction.getId(),
+                TenantContext.DEFAULT_TENANT_ID,
+                InteractionKind.POLL,
+                Set.of("1", "2")));
     assertThat(events.stream(InteractionClosed.class))
         .containsExactly(new InteractionClosed(interaction.getId()));
   }

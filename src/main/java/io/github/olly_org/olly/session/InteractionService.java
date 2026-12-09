@@ -88,7 +88,8 @@ public class InteractionService {
     Interaction saved = interactions.save(interaction);
     Set<String> choices =
         types.require(saved.getKind()).choices(json.readTree(saved.getDefinition()));
-    events.publishEvent(new InteractionOpened(saved.getId(), saved.getTenantId(), choices));
+    events.publishEvent(
+        new InteractionOpened(saved.getId(), saved.getTenantId(), saved.getKind(), choices));
     return saved;
   }
 

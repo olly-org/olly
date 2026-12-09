@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.olly_org.olly.identity.TenantContext;
 import io.github.olly_org.olly.session.InteractionClosed;
+import io.github.olly_org.olly.session.InteractionKind;
 import io.github.olly_org.olly.session.InteractionOpened;
+import io.github.olly_org.olly.voting.stage.Recipes;
+import io.github.olly_org.olly.voting.stage.TestRecipes;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -20,6 +23,7 @@ import org.junit.jupiter.api.Test;
 class VoteServiceTests {
   private static final Instant NOW = Instant.parse("2026-12-09T12:00:00Z");
   private static final UUID INTERACTION = UUID.randomUUID();
+  private static final Recipes RECIPES = TestRecipes.builtIn();
 
   private final List<Vote> appended = new CopyOnWriteArrayList<>();
   private final UUID participant = UUID.randomUUID();
@@ -30,7 +34,9 @@ class VoteServiceTests {
     VoteLog log = new InMemoryVoteLog();
     log.subscribe(appended::add);
     votes = service(log);
-    votes.on(new InteractionOpened(INTERACTION, TenantContext.DEFAULT_TENANT_ID, Set.of("1", "2")));
+    votes.on(
+        new InteractionOpened(
+            INTERACTION, TenantContext.DEFAULT_TENANT_ID, InteractionKind.POLL, Set.of("1", "2")));
   }
 
   @Test
@@ -39,7 +45,9 @@ class VoteServiceTests {
 
     votes.cast(INTERACTION, voteId, participant, "2");
 
-    assertThat(appended).containsExactly(new Vote(voteId, INTERACTION, participant, "2", NOW));
+    assertThat(appended)
+        .containsExactly(
+            new Vote(voteId, INTERACTION, InteractionKind.POLL, participant, "2", NOW));
   }
 
   @Test
@@ -83,7 +91,7 @@ class VoteServiceTests {
   @Test
   void rejectsVotesForAnotherTenantsInteraction() {
     UUID other = UUID.randomUUID();
-    votes.on(new InteractionOpened(other, UUID.randomUUID(), Set.of("1")));
+    votes.on(new InteractionOpened(other, UUID.randomUUID(), InteractionKind.POLL, Set.of("1")));
 
     assertThatThrownBy(() -> votes.cast(other, UUID.randomUUID(), participant, "1"))
         .isInstanceOf(InteractionNotOpenException.class);
@@ -94,7 +102,8 @@ class VoteServiceTests {
     List<Vote> stored = new CopyOnWriteArrayList<>();
     VoteService failingOnce = service(new FailingOnceVoteLog(stored));
     failingOnce.on(
-        new InteractionOpened(INTERACTION, TenantContext.DEFAULT_TENANT_ID, Set.of("1")));
+        new InteractionOpened(
+            INTERACTION, TenantContext.DEFAULT_TENANT_ID, InteractionKind.POLL, Set.of("1")));
     UUID voteId = UUID.randomUUID();
 
     assertThatThrownBy(() -> failingOnce.cast(INTERACTION, voteId, participant, "1"))
@@ -106,7 +115,21 @@ class VoteServiceTests {
 
   private static VoteService service(VoteLog log) {
     return new VoteService(
-        log, () -> TenantContext.DEFAULT_TENANT_ID, Clock.fixed(NOW, ZoneOffset.UTC));
+        log, RECIPES, () -> TenantContext.DEFAULT_TENANT_ID, Clock.fixed(NOW, ZoneOffset.UTC));
+  }
+
+  @Test
+  void ignoresKindsWithoutARecipe() {
+    UUID other = UUID.randomUUID();
+    votes.on(
+        new InteractionOpened(
+            other,
+            TenantContext.DEFAULT_TENANT_ID,
+            new InteractionKind("acme.bingo"),
+            Set.of("1")));
+
+    assertThatThrownBy(() -> votes.cast(other, UUID.randomUUID(), participant, "1"))
+        .isInstanceOf(InteractionNotOpenException.class);
   }
 
   private static final class FailingOnceVoteLog implements VoteLog {

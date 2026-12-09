@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.awaitility.Awaitility.await;
 
+import io.github.olly_org.olly.session.InteractionKind;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -76,6 +77,7 @@ public abstract class VoteLogContract {
   }
 
   private static Vote vote(UUID participant, String choice) {
-    return new Vote(UUID.randomUUID(), INTERACTION, participant, choice, Instant.now());
+    return new Vote(
+        UUID.randomUUID(), INTERACTION, InteractionKind.POLL, participant, choice, Instant.now());
   }
 }
