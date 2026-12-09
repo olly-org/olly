@@ -2,15 +2,28 @@ type Query {
   session(id: ID!): Session
   sessionByJoinCode(code: String!): Session
   sessionKinds: [SessionKindInfo!]!
+  interaction(id: ID!): Interaction
+  interactionKinds: [InteractionKindInfo!]!
 }
 
-type Mutation{
+type Mutation {
   createSession(input: CreateSessionInput!): Session!
+  createInteraction(input: CreateInteractionInput!): Interaction!
+  openInteraction(id: ID!): Interaction!
+  closeInteraction(id: ID!): Interaction!
 }
 
 input CreateSessionInput {
   "A kind from sessionKinds, such as poll."
   kind: String!
+}
+
+input CreateInteractionInput {
+  sessionId: ID!
+  "A kind from interactionKinds, such as poll."
+  kind: String!
+  "Settings for the kind, such as a poll's question and options."
+  definition: JSON!
 }
 
 type Session {
@@ -21,6 +34,8 @@ type Session {
   state: SessionState!
   "ISO-8601 instant in UTC."
   createdAt: String!
+  "Oldest first."
+  interactions: [Interaction!]!
 }
 
 enum SessionState {
@@ -29,6 +44,31 @@ enum SessionState {
 }
 
 type SessionKindInfo {
+  id: String!
+  displayName: String!
+}
+
+type Interaction {
+  id: ID!
+  sessionId: ID!
+  "Open set: clients must handle kinds they don't recognise."
+  kind: String!
+  state: InteractionState!
+  "Settings in the form the kind stores them; a poll's options have ids that votes use."
+  definition: JSON!
+  "ISO-8601 instant in UTC."
+  createdAt: String!
+  openedAt: String
+  closedAt: String
+}
+
+enum InteractionState {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+type InteractionKindInfo {
   id: String!
   displayName: String!
 }

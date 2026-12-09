@@ -1,0 +1,2 @@
+"Any JSON value: an object, array, string, number, boolean or null."
+scalar JSON
