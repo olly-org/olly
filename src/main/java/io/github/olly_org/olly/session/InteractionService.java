@@ -8,9 +8,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -23,6 +26,7 @@ public class InteractionService {
   private final SessionService sessions;
   private final TenantContext tenants;
   private final JsonMapper json;
+  private final ApplicationEventPublisher events;
   private final Clock clock;
 
   InteractionService(
@@ -31,12 +35,14 @@ public class InteractionService {
       SessionService sessions,
       TenantContext tenants,
       JsonMapper json,
+      ApplicationEventPublisher events,
       Clock clock) {
     this.interactions = interactions;
     this.types = types;
     this.sessions = sessions;
     this.tenants = tenants;
     this.json = json;
+    this.events = events;
     this.clock = clock;
   }
 
@@ -74,17 +80,25 @@ public class InteractionService {
     return result;
   }
 
+  @Transactional
   public Interaction open(UUID id) {
     Interaction interaction = require(id);
     requireOpenSession(interaction.getSessionId());
     interaction.open(clock.instant());
-    return interactions.save(interaction);
+    Interaction saved = interactions.save(interaction);
+    Set<String> choices =
+        types.require(saved.getKind()).choices(json.readTree(saved.getDefinition()));
+    events.publishEvent(new InteractionOpened(saved.getId(), saved.getTenantId(), choices));
+    return saved;
   }
 
+  @Transactional
   public Interaction close(UUID id) {
     Interaction interaction = require(id);
     interaction.close(clock.instant());
-    return interactions.save(interaction);
+    Interaction saved = interactions.save(interaction);
+    events.publishEvent(new InteractionClosed(saved.getId()));
+    return saved;
   }
 
   private Interaction require(UUID id) {
