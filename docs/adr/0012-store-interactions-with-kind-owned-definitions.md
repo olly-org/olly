@@ -1,6 +1,6 @@
 # 0012. Store interactions in one table with kind-owned definitions
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-08
 
 ## Context
