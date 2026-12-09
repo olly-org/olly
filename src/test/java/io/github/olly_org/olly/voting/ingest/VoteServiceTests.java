@@ -1,0 +1,134 @@
+package io.github.olly_org.olly.voting.ingest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.olly_org.olly.identity.TenantContext;
+import io.github.olly_org.olly.session.InteractionClosed;
+import io.github.olly_org.olly.session.InteractionOpened;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class VoteServiceTests {
+  private static final Instant NOW = Instant.parse("2026-12-09T12:00:00Z");
+  private static final UUID INTERACTION = UUID.randomUUID();
+
+  private final List<Vote> appended = new CopyOnWriteArrayList<>();
+  private final UUID participant = UUID.randomUUID();
+  private VoteService votes;
+
+  @BeforeEach
+  void setUp() {
+    VoteLog log = new InMemoryVoteLog();
+    log.subscribe(appended::add);
+    votes = service(log);
+    votes.on(new InteractionOpened(INTERACTION, TenantContext.DEFAULT_TENANT_ID, Set.of("1", "2")));
+  }
+
+  @Test
+  void appendsAVoteWithTheTimeItWasReceived() {
+    UUID voteId = UUID.randomUUID();
+
+    votes.cast(INTERACTION, voteId, participant, "2");
+
+    assertThat(appended).containsExactly(new Vote(voteId, INTERACTION, participant, "2", NOW));
+  }
+
+  @Test
+  void appendsAResentVoteOnce() {
+    UUID voteId = UUID.randomUUID();
+
+    votes.cast(INTERACTION, voteId, participant, "1");
+    votes.cast(INTERACTION, voteId, participant, "1");
+
+    assertThat(appended).hasSize(1);
+  }
+
+  @Test
+  void appendsEachNewVoteFromTheSameParticipant() {
+    votes.cast(INTERACTION, UUID.randomUUID(), participant, "1");
+    votes.cast(INTERACTION, UUID.randomUUID(), participant, "2");
+
+    assertThat(appended).extracting(Vote::choice).containsExactly("1", "2");
+  }
+
+  @Test
+  void rejectsChoicesTheInteractionDoesNotOffer() {
+    assertThatThrownBy(() -> votes.cast(INTERACTION, UUID.randomUUID(), participant, "3"))
+        .isInstanceOf(InvalidVoteException.class)
+        .hasMessageContaining("Choice '3'");
+    assertThat(appended).isEmpty();
+  }
+
+  @Test
+  void rejectsVotesForInteractionsThatAreNotOpen() {
+    UUID unknown = UUID.randomUUID();
+    votes.on(new InteractionClosed(INTERACTION));
+
+    assertThatThrownBy(() -> votes.cast(INTERACTION, UUID.randomUUID(), participant, "1"))
+        .isInstanceOf(InteractionNotOpenException.class);
+    assertThatThrownBy(() -> votes.cast(unknown, UUID.randomUUID(), participant, "1"))
+        .isInstanceOf(InteractionNotOpenException.class);
+    assertThat(appended).isEmpty();
+  }
+
+  @Test
+  void rejectsVotesForAnotherTenantsInteraction() {
+    UUID other = UUID.randomUUID();
+    votes.on(new InteractionOpened(other, UUID.randomUUID(), Set.of("1")));
+
+    assertThatThrownBy(() -> votes.cast(other, UUID.randomUUID(), participant, "1"))
+        .isInstanceOf(InteractionNotOpenException.class);
+  }
+
+  @Test
+  void acceptsARetryAfterTheLogFailedToAppend() {
+    List<Vote> stored = new CopyOnWriteArrayList<>();
+    VoteService failingOnce = service(new FailingOnceVoteLog(stored));
+    failingOnce.on(
+        new InteractionOpened(INTERACTION, TenantContext.DEFAULT_TENANT_ID, Set.of("1")));
+    UUID voteId = UUID.randomUUID();
+
+    assertThatThrownBy(() -> failingOnce.cast(INTERACTION, voteId, participant, "1"))
+        .isInstanceOf(IllegalStateException.class);
+    failingOnce.cast(INTERACTION, voteId, participant, "1");
+
+    assertThat(stored).extracting(Vote::voteId).containsExactly(voteId);
+  }
+
+  private static VoteService service(VoteLog log) {
+    return new VoteService(
+        log, () -> TenantContext.DEFAULT_TENANT_ID, Clock.fixed(NOW, ZoneOffset.UTC));
+  }
+
+  private static final class FailingOnceVoteLog implements VoteLog {
+    private final List<Vote> stored;
+    private boolean failed;
+
+    FailingOnceVoteLog(List<Vote> stored) {
+      this.stored = stored;
+    }
+
+    @Override
+    public void append(Vote vote) {
+      if (!failed) {
+        failed = true;
+        throw new IllegalStateException("log unavailable");
+      }
+      stored.add(vote);
+    }
+
+    @Override
+    public Subscription subscribe(Consumer<Vote> consumer) {
+      throw new UnsupportedOperationException();
+    }
+  }
+}
