@@ -1,6 +1,7 @@
 package io.github.olly_org.olly.voting.ingest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Instant;
@@ -58,6 +59,20 @@ public abstract class VoteLogContract {
 
     await().untilAsserted(() -> assertThat(open).containsExactly(vote));
     assertThat(closed).isEmpty();
+  }
+
+  @Test
+  void keepsDeliveringWhenAConsumerFails() {
+    List<Vote> received = new CopyOnWriteArrayList<>();
+    log.subscribe(_ -> {
+      throw new IllegalStateException("consumer failed");
+    });
+    log.subscribe(received::add);
+    Vote vote = vote(UUID.randomUUID(), "a");
+
+    assertThatNoException().isThrownBy(() -> log.append(vote));
+
+    await().untilAsserted(() -> assertThat(received).containsExactly(vote));
   }
 
   private static Vote vote(UUID participant, String choice) {

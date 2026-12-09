@@ -2,6 +2,7 @@ package io.github.olly_org.olly.realtime.pubsub;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.awaitility.Awaitility.await;
 
 import java.util.List;
@@ -67,5 +68,20 @@ public abstract class PubSubContract {
 
     await().untilAsserted(() -> assertThat(open).containsExactly("hello"));
     assertThat(closed).isEmpty();
+  }
+
+  @Test
+  void keepsDeliveringWhenAListenerFails() {
+    List<String> received = new CopyOnWriteArrayList<>();
+    pubSub.subscribe(
+        "poll.1",
+        _ -> {
+          throw new IllegalStateException("listener failed");
+        });
+    pubSub.subscribe("poll.1", bytes -> received.add(new String(bytes, UTF_8)));
+
+    assertThatNoException().isThrownBy(() -> pubSub.publish("poll.1", "hello".getBytes(UTF_8)));
+
+    await().untilAsserted(() -> assertThat(received).containsExactly("hello"));
   }
 }
