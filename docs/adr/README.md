@@ -28,3 +28,4 @@ For more information on ADRs, read [this blog post by Michael Nygard](https://co
 | [0009](0009-model-aggregates-with-spring-data-jdbc.md) | Model aggregates with Spring Data JDBC | Accepted |
 | [0010](0010-expose-rest-and-graphql-over-shared-services.md) | Expose REST and GraphQL from each module over shared services | Accepted |
 | [0011](0011-gate-entry-points-by-role.md) | Gate entry points by deployment role | Accepted |
+| [0012](0012-store-interactions-with-kind-owned-definitions.md) | Store interactions in one table with kind-owned definitions | Proposed |
