@@ -19,25 +19,25 @@ public abstract class TallyViewContract {
   }
 
   @Test
-  void isEmptyForUnknownPoll() {
+  void isEmptyForUnknownInteraction() {
     assertThat(view.latest(UUID.randomUUID())).isEmpty();
   }
 
   @Test
   void returnsTheNewestSnapshot() {
-    UUID poll = UUID.randomUUID();
-    view.put(new TallySnapshot(poll, 1, Map.of("a", 1L)));
-    view.put(new TallySnapshot(poll, 2, Map.of("a", 2L)));
+    UUID interaction = UUID.randomUUID();
+    view.put(new TallySnapshot(interaction, 1, Map.of("a", 1L)));
+    view.put(new TallySnapshot(interaction, 2, Map.of("a", 2L)));
 
-    assertThat(view.latest(poll)).hasValueSatisfying(s -> assertThat(s.seq()).isEqualTo(2));
+    assertThat(view.latest(interaction)).hasValueSatisfying(s -> assertThat(s.seq()).isEqualTo(2));
   }
 
   @Test
   void ignoresSnapshotsThatArriveLate() {
-    UUID poll = UUID.randomUUID();
-    view.put(new TallySnapshot(poll, 5, Map.of("a", 5L)));
-    view.put(new TallySnapshot(poll, 4, Map.of("a", 4L)));
+    UUID interaction = UUID.randomUUID();
+    view.put(new TallySnapshot(interaction, 5, Map.of("a", 5L)));
+    view.put(new TallySnapshot(interaction, 4, Map.of("a", 4L)));
 
-    assertThat(view.latest(poll)).hasValueSatisfying(s -> assertThat(s.seq()).isEqualTo(5));
+    assertThat(view.latest(interaction)).hasValueSatisfying(s -> assertThat(s.seq()).isEqualTo(5));
   }
 }

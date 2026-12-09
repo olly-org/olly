@@ -11,13 +11,13 @@ final class InMemoryTallyView implements TallyView {
   @Override
   public void put(TallySnapshot snapshot) {
     latest.merge(
-        snapshot.pollId(),
+        snapshot.interactionId(),
         snapshot,
         (current, incoming) -> incoming.seq() > current.seq() ? incoming : current);
   }
 
   @Override
-  public Optional<TallySnapshot> latest(UUID pollId) {
-    return Optional.ofNullable(latest.get(pollId));
+  public Optional<TallySnapshot> latest(UUID interactionId) {
+    return Optional.ofNullable(latest.get(interactionId));
   }
 }

@@ -4,27 +4,27 @@ info:
   version: 0.1.0
   description: Live updates Olly sends to clients over WebSocket and SSE. Draft; not implemented yet.
 channels:
-  pollTally:
-    address: polls/{pollId}/tally
+  interactionTally:
+    address: interactions/{interactionId}/tally
     parameters:
-      pollId:
-        description: Poll id (UUID).
+      interactionId:
+        description: Interaction id (UUID).
     messages:
       tallySnapshot:
         $ref: '#/components/messages/TallySnapshot'
 operations:
-  sendPollTally:
+  sendInteractionTally:
     action: send
     channel:
-      $ref: '#/channels/pollTally'
+      $ref: '#/channels/interactionTally'
 components:
   messages:
     TallySnapshot:
       payload:
         type: object
-        required: [pollId, seq, counts]
+        required: [interactionId, seq, counts]
         properties:
-          pollId:
+          interactionId:
             type: string
             format: uuid
           seq:
@@ -33,6 +33,7 @@ components:
             description: Increases with every snapshot. Clients drop any snapshot older than the one they have.
           counts:
             type: object
+            description: Votes per choice id. Each participant's latest vote counts once.
             additionalProperties:
               type: integer
               format: int64
