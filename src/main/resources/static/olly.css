@@ -1,0 +1,139 @@
+:root {
+  color-scheme: light dark;
+  --accent: #2f6fde;
+  --muted: #6b7280;
+  --surface: color-mix(in srgb, canvasText 6%, canvas);
+  font-family: system-ui, sans-serif;
+  line-height: 1.4;
+}
+
+body {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+h1 {
+  font-size: 1.4rem;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: white;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: transparent;
+  color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+input,
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.5rem;
+}
+
+label {
+  display: block;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.status {
+  min-height: 1.4em;
+  color: var(--muted);
+}
+
+.status.error {
+  color: #c62828;
+}
+
+.join-code {
+  font-size: 2.5rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+}
+
+.question {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.bar {
+  margin: 0.5rem 0;
+}
+
+.bar-label {
+  display: flex;
+  justify-content: space-between;
+}
+
+.bar-track {
+  height: 1.5rem;
+  border-radius: 0.25rem;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 0;
+  background: var(--accent);
+  transition: width 0.3s ease-out;
+}
+
+.bar.winner .bar-label {
+  font-weight: 700;
+}
+
+.choices {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.choices button {
+  min-height: 3.5rem;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.choices button[aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-fill {
+    transition: none;
+  }
+}

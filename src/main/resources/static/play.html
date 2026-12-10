@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Olly</title>
+  <link rel="stylesheet" href="olly.css">
+</head>
+<body>
+  <h1>Olly</h1>
+
+  <form id="join">
+    <label for="code">Join code</label>
+    <input id="code" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <div class="row"><button type="submit">Join</button></div>
+  </form>
+
+  <section id="poll" hidden>
+    <p class="question" id="question"></p>
+    <div class="choices" id="choices"></div>
+  </section>
+
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const POLL_INTERVAL_MS = 2000;
+    const participantId = storedParticipantId();
+    let sessionId;
+    let current;
+    let chosen;
+
+    function show(message, isError = false) {
+      $("status").textContent = message;
+      $("status").classList.toggle("error", isError);
+    }
+
+    /**
+     * A random id kept between visits. crypto.randomUUID needs HTTPS, which a phone on the
+     * local network doesn't have, so it's built from getRandomValues.
+     */
+    function storedParticipantId() {
+      let id = localStorage.getItem("olly.participantId");
+      if (!id) {
+        id = uuid();
+        localStorage.setItem("olly.participantId", id);
+      }
+      return id;
+    }
+
+    function uuid() {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+
+    async function findSession(code) {
+      const response = await fetch("/graphql", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: `query($code: String!) {
+            sessionByJoinCode(code: $code) { id state interactions { id state definition } }
+          }`,
+          variables: { code },
+        }),
+      });
+      const body = await response.json();
+      if (body.errors) throw new Error(body.errors[0].message);
+      return body.data.sessionByJoinCode;
+    }
+
+    $("join").onsubmit = async (event) => {
+      event.preventDefault();
+      const code = $("code").value.trim().toUpperCase();
+      try {
+        const session = await findSession(code);
+        if (!session || session.state !== "OPEN") {
+          show("No live session has that code.", true);
+          return;
+        }
+        sessionId = session.id;
+        $("join").hidden = true;
+        update(session);
+        setInterval(refresh, POLL_INTERVAL_MS);
+      } catch (error) {
+        show(error.message, true);
+      }
+    };
+
+    async function refresh() {
+      try {
+        const session = await findSession($("code").value.trim().toUpperCase());
+        if (session?.id === sessionId) update(session);
+        else show("The session has ended.");
+      } catch {
+        show("Reconnecting…");
+      }
+    }
+
+    /** Shows the newest open or closed poll, or waits for the host to open one. */
+    function update(session) {
+      const latest = session.interactions.filter((i) => i.state !== "DRAFT").at(-1);
+      if (!latest) {
+        $("poll").hidden = true;
+        show("Waiting for the host to open a poll.");
+        return;
+      }
+      if (latest.id !== current?.id) {
+        current = latest;
+        chosen = undefined;
+        drawChoices();
+      }
+      current.state = latest.state;
+      const open = current.state === "OPEN";
+      $("choices").querySelectorAll("button").forEach((button) => (button.disabled = !open));
+      if (!open) show("Voting has closed.");
+      else if (!chosen) show("Tap your answer. You can change it until voting closes.");
+    }
+
+    function drawChoices() {
+      $("poll").hidden = false;
+      $("question").textContent = current.definition.question;
+      $("choices").replaceChildren(...current.definition.options.map((option) => {
+        const button = document.createElement("button");
+        button.textContent = option.label;
+        button.setAttribute("aria-pressed", "false");
+        button.onclick = () => vote(option, button);
+        return button;
+      }));
+    }
+
+    async function vote(option, button) {
+      const response = await fetch(`/api/v1/interactions/${current.id}/votes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ voteId: uuid(), participantId, choice: option.id }),
+      }).catch(() => null);
+      if (response?.status === 202) {
+        chosen = option.id;
+        $("choices").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+        show(`You voted ${option.label}. Tap another answer to change it.`);
+      } else if (response?.status === 409) {
+        show("Voting has closed.", true);
+      } else {
+        show("Your vote didn't go through. Try again.", true);
+      }
+    }
+
+    const code = new URLSearchParams(location.search).get("code");
+    if (code) {
+      $("code").value = code;
+      $("join").requestSubmit();
+    }
+  </script>
+</body>
+</html>
