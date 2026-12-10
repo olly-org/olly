@@ -79,7 +79,7 @@ class VoteServiceTests {
   @Test
   void rejectsVotesForInteractionsThatAreNotOpen() {
     UUID unknown = UUID.randomUUID();
-    votes.on(new InteractionClosed(INTERACTION));
+    votes.on(new InteractionClosed(INTERACTION, TenantContext.DEFAULT_TENANT_ID, Instant.now()));
 
     assertThatThrownBy(() -> votes.cast(INTERACTION, UUID.randomUUID(), participant, "1"))
         .isInstanceOf(InteractionNotOpenException.class);

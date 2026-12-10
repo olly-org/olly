@@ -27,7 +27,7 @@ abstract class AbstractMigrationTests {
   @Test
   void appliesEveryMigration() {
     assertThat(flyway.info().pending()).isEmpty();
-    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("5");
+    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
   }
 
   @Test

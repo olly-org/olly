@@ -98,7 +98,8 @@ public class InteractionService {
     Interaction interaction = require(id);
     interaction.close(clock.instant());
     Interaction saved = interactions.save(interaction);
-    events.publishEvent(new InteractionClosed(saved.getId()));
+    events.publishEvent(
+        new InteractionClosed(saved.getId(), saved.getTenantId(), saved.getClosedAt()));
     return saved;
   }
 

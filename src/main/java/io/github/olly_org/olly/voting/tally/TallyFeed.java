@@ -16,7 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Component
 class TallyFeed implements SmartLifecycle {
-  private final Sinks.Empty<Void> stopped = Sinks.empty();
+  private volatile Sinks.Empty<Void> stopped = Sinks.empty();
   private volatile boolean running;
   private final PubSub pubSub;
   private final TallyView view;
@@ -34,6 +34,7 @@ class TallyFeed implements SmartLifecycle {
    */
   Flux<TallySnapshot> follow(UUID interactionId) {
     return Flux.defer(() -> {
+      Sinks.Empty<Void> untilStopped = stopped;
       AtomicLong newest = new AtomicLong();
       return Flux.<TallySnapshot>create(
               sink -> {
@@ -47,17 +48,20 @@ class TallyFeed implements SmartLifecycle {
               FluxSink.OverflowStrategy.LATEST)
           .filter(snapshot -> snapshot.seq() > newest.get())
           .doOnNext(snapshot -> newest.set(snapshot.seq()))
-          .takeUntilOther(stopped.asMono());
+          .takeUntilOther(untilStopped.asMono());
     });
   }
 
   @Override
-  public void start() {
-    running = true;
+  public synchronized void start() {
+    if (!running) {
+      stopped = Sinks.empty();
+      running = true;
+    }
   }
 
   @Override
-  public void stop() {
+  public synchronized void stop() {
     running = false;
     stopped.tryEmitEmpty();
   }

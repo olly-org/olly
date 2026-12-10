@@ -20,6 +20,8 @@ type CastVotePayload {
 extend type Query {
   "The newest live tally, or null if the interaction doesn't exist or hasn't been opened."
   tally(interactionId: ID!): Tally
+  "The final result, or null if the interaction doesn't exist or its result isn't final yet."
+  result(interactionId: ID!): InteractionResult
 }
 
 type Tally {
@@ -28,6 +30,16 @@ type Tally {
   seq: Int!
   "Votes per choice id, such as {\"1\": 4, \"2\": 7}. Each participant's latest vote counts once."
   counts: JSON!
+}
+
+"A closed interaction's final result, counting only votes received by the time it closed."
+type InteractionResult {
+  interactionId: ID!
+  "Votes per choice id, including choices nobody picked."
+  counts: JSON!
+  "Winning choice ids in ascending order: several on a tie, none if nobody voted."
+  winners: [String!]!
+  finalizedAt: String!
 }
 
 type Subscription {

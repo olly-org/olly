@@ -127,13 +127,51 @@ class LiveTallyTests {
     assertThat(latest().counts()).isEqualTo(recount);
   }
 
+  @Test
+  void finishesWithOnlyTheVotesReceivedByTheClose() {
+    Instant closedAt = Instant.parse("2026-12-10T12:00:00Z");
+    UUID alice = UUID.randomUUID();
+    UUID bob = UUID.randomUUID();
+    UUID carol = UUID.randomUUID();
+    log.append(vote(alice, "1", closedAt.minusSeconds(1)));
+    log.append(vote(bob, "2", closedAt));
+    log.append(vote(alice, "3", closedAt.plusMillis(1)));
+    log.append(vote(carol, "3", closedAt.plusSeconds(1)));
+    tally.publishChanges();
+
+    TallySnapshot result = tally.finish(INTERACTION, closedAt).orElseThrow().snapshot();
+
+    assertThat(result.counts()).isEqualTo(counts(1, 1, 0));
+    assertThat(result.seq()).isEqualTo(latest().seq() + 1);
+  }
+
+  @Test
+  void forgetsAnInteractionOnceFinished() {
+    tally.publishChanges();
+    int before = published.size();
+
+    assertThat(tally.finish(INTERACTION, Instant.now())).isPresent();
+    assertThat(tally.finish(INTERACTION, Instant.now())).isEmpty();
+    tally.publishChanges();
+    assertThat(published).hasSize(before);
+  }
+
+  @Test
+  void hasNothingToFinishForUnknownInteractions() {
+    assertThat(tally.finish(UUID.randomUUID(), Instant.now())).isEmpty();
+  }
+
   private TallySnapshot latest() {
     return view.latest(INTERACTION).orElseThrow();
   }
 
   private static Vote vote(UUID participant, String choice) {
+    return vote(participant, choice, Instant.now());
+  }
+
+  private static Vote vote(UUID participant, String choice, Instant receivedAt) {
     return new Vote(
-        UUID.randomUUID(), INTERACTION, InteractionKind.POLL, participant, choice, Instant.now());
+        UUID.randomUUID(), INTERACTION, InteractionKind.POLL, participant, choice, receivedAt);
   }
 
   private static Map<String, Long> counts(long one, long two, long three) {

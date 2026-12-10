@@ -10,12 +10,15 @@ import io.github.olly_org.olly.voting.ingest.VoteLog;
 import io.github.olly_org.olly.voting.stage.Aggregate;
 import io.github.olly_org.olly.voting.stage.Recipe;
 import io.github.olly_org.olly.voting.stage.Recipes;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -25,7 +28,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Counts the vote log with each kind's {@link Recipe#aggregator()} and publishes a snapshot of
- * every interaction whose counts changed, at most every {@value #PUBLISH_INTERVAL_MS} ms.
+ * every interaction whose counts changed, at most every {@value #PUBLISH_INTERVAL_MS} ms. Each
+ * interaction's votes are kept until it {@link #finish finishes}, so its final counts can leave out
+ * votes received after it closed.
  */
 @ConditionalOnRole(Role.CORE)
 @Component
@@ -82,7 +87,20 @@ class LiveTally implements SmartLifecycle {
     tallies.values().forEach(live -> live.snapshotIfChanged().ifPresent(this::publish));
   }
 
-  private void publish(TallySnapshot snapshot) {
+  /**
+   * Stops tallying the interaction and returns its final count of the votes received at or before
+   * closedAt, or empty if this instance holds none of its votes.
+   */
+  synchronized Optional<Finished> finish(UUID interactionId, Instant closedAt) {
+    Live live = tallies.remove(interactionId);
+    if (live == null) {
+      return Optional.empty();
+    }
+    TallySnapshot snapshot = live.finalSnapshot(closedAt);
+    return Optional.of(new Finished(snapshot, live.recipe));
+  }
+
+  void publish(TallySnapshot snapshot) {
     view.put(snapshot);
     pubSub.publish(
         TallySnapshot.channel(snapshot.interactionId()), json.writeValueAsBytes(snapshot));
@@ -97,21 +115,27 @@ class LiveTally implements SmartLifecycle {
                   .find(kind)
                   .orElseThrow(() ->
                       new IllegalStateException("No recipe for interaction kind '" + kind + "'."));
-          return new Live(id, recipe.aggregator().start());
+          return new Live(id, recipe);
         });
   }
 
-  /** One interaction's count, plus what has changed since its last snapshot. */
+  /** A finished interaction's final snapshot, and the recipe to resolve it with. */
+  record Finished(TallySnapshot snapshot, Recipe recipe) {}
+
+  /** One interaction's votes and count, plus what has changed since its last snapshot. */
   private static final class Live {
     private final UUID interactionId;
+    private final Recipe recipe;
     private final Aggregate aggregate;
+    private final Queue<Vote> votes = new ConcurrentLinkedQueue<>();
     private final Set<String> offered = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean changed = new AtomicBoolean();
     private long seq;
 
-    Live(UUID interactionId, Aggregate aggregate) {
+    Live(UUID interactionId, Recipe recipe) {
       this.interactionId = interactionId;
-      this.aggregate = aggregate;
+      this.recipe = recipe;
+      this.aggregate = recipe.aggregator().start();
     }
 
     /** Adds choices with no votes yet, so snapshots list them with a count of zero. */
@@ -121,6 +145,7 @@ class LiveTally implements SmartLifecycle {
     }
 
     void apply(Vote vote) {
+      votes.add(vote);
       if (aggregate.apply(vote)) {
         changed.set(true);
       }
@@ -130,10 +155,24 @@ class LiveTally implements SmartLifecycle {
       if (!changed.getAndSet(false)) {
         return Optional.empty();
       }
+      return Optional.of(new TallySnapshot(interactionId, ++seq, withOffered(aggregate)));
+    }
+
+    /**
+     * Recounts the votes received at or before closedAt, in the order they arrived, so a vote
+     * changed after the close still counts as it was.
+     */
+    TallySnapshot finalSnapshot(Instant closedAt) {
+      Aggregate recount = recipe.aggregator().start();
+      votes.stream().filter(vote -> !vote.receivedAt().isAfter(closedAt)).forEach(recount::apply);
+      return new TallySnapshot(interactionId, ++seq, withOffered(recount));
+    }
+
+    private Map<String, Long> withOffered(Aggregate aggregate) {
       Map<String, Long> counts = new HashMap<>();
       offered.forEach(choice -> counts.put(choice, 0L));
       counts.putAll(aggregate.counts());
-      return Optional.of(new TallySnapshot(interactionId, ++seq, counts));
+      return counts;
     }
   }
 }
