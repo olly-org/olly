@@ -1,0 +1,36 @@
+package io.github.olly_org.olly;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.olly_org.olly.OllyProperties.EventLogSettings;
+import io.github.olly_org.olly.OllyProperties.Mode;
+import io.github.olly_org.olly.OllyProperties.NodeSettings;
+import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
+import io.github.olly_org.olly.OllyProperties.PubSubSettings;
+import io.github.olly_org.olly.OllyProperties.VotingSettings;
+import java.time.Duration;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+class StartupReportTests {
+
+  @Test
+  void namesTheModeRolesAdaptersAndDatabaseWithoutUrlParameters() {
+    OllyProperties olly =
+        new OllyProperties(
+            Mode.STANDALONE,
+            new NodeSettings(Set.of(Role.GATEWAY, Role.API, Role.CORE)),
+            new PubSubSettings(PubSubSettings.Type.IN_MEMORY),
+            new EventLogSettings(EventLogSettings.Type.IN_MEMORY),
+            new VotingSettings(Duration.ofSeconds(2)));
+    StartupReport report =
+        new StartupReport(
+            olly, new DriverManagerDataSource("jdbc:h2:mem:startup;DB_CLOSE_DELAY=-1", "sa", ""));
+
+    assertThat(report.describe())
+        .isEqualTo(
+            "Olly is running in standalone mode with roles api, core, gateway;"
+                + " pub/sub: in-memory, event log: in-memory, database: H2 at jdbc:h2:mem:startup");
+  }
+}

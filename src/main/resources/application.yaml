@@ -1,6 +1,10 @@
 spring:
   application:
     name: olly
+  # Standalone data lives in a file under the working directory. H2 is for evaluation;
+  # point spring.datasource.* at PostgreSQL for real use.
+  datasource:
+    url: jdbc:h2:file:./data/olly
   graphql:
     websocket:
       path: /graphql
@@ -10,6 +14,12 @@ spring:
   threads:
     virtual:
       enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, metrics
 
 # Olly settings (olly.*) default to a single standalone instance.
 # See README "Configuration" for every setting and its environment variable.

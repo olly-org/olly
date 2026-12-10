@@ -3,6 +3,10 @@ Olly (Open Live Interactions)
 
 Status: Early development, not usable yet.
 
+> [!WARNING]
+> Olly has no sign-in yet: anyone who can reach it can host sessions and vote.
+> Run it only on a network you trust, and don't expose it to the internet.
+
 ## Quick start
 
 ```sh
@@ -59,4 +63,22 @@ The Redis and Kafka backends are planned for a later release.
 | `gateway` | Holds client WebSocket connections and fans out live updates. |
 | `core` | Runs game logic, owns room state, and processes each room's events in order. |
 
+### Data
 
+A standalone instance keeps its data in an H2 database file at `./data/olly`, relative to where it's started, so sessions and results survive a restart.
+H2 is for trying Olly out.
+For real use, point it at PostgreSQL with `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`.
+
+Votes are held in memory until an interaction closes. An interaction that is open during a restart loses its votes, takes no new ones and gets no result: close it and create a new one.
+
+### Metrics
+
+Counters are available at `/actuator/metrics`:
+
+| Metric | Counts |
+|---|---|
+| `olly.votes.accepted` | votes appended to the vote log |
+| `olly.votes.rejected` | votes refused, tagged `reason` `not_open` or `invalid` |
+| `olly.tally.snapshots` | tally snapshots published |
+
+At startup, Olly logs one line naming its mode, roles, adapters and database.
