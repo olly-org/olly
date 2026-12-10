@@ -1,0 +1,18 @@
+extend type Mutation {
+  "Records a vote. Sending the same voteId again while the interaction is open has no further effect."
+  castVote(input: CastVoteInput!): CastVotePayload!
+}
+
+input CastVoteInput {
+  interactionId: ID!
+  "UUID made by the client; reuse it when retrying."
+  voteId: ID!
+  "Until sign-in exists, a UUID the client keeps between visits."
+  participantId: ID!
+  "One of the interaction's choices, such as a poll option's id."
+  choice: String!
+}
+
+type CastVotePayload {
+  voteId: ID!
+}

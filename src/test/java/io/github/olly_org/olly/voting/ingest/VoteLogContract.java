@@ -13,7 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 public abstract class VoteLogContract {
-  private static final UUID POLL = UUID.randomUUID();
+  private static final UUID INTERACTION = UUID.randomUUID();
   private VoteLog log;
 
   protected abstract VoteLog createVoteLog();
@@ -76,6 +76,6 @@ public abstract class VoteLogContract {
   }
 
   private static Vote vote(UUID participant, String choice) {
-    return new Vote(UUID.randomUUID(), POLL, participant, choice, Instant.now());
+    return new Vote(UUID.randomUUID(), INTERACTION, participant, choice, Instant.now());
   }
 }

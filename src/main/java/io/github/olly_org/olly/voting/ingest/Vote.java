@@ -4,4 +4,4 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record Vote(
-    UUID voteId, UUID pollId, UUID participantId, String choice, Instant receivedAt) {}
+    UUID voteId, UUID interactionId, UUID participantId, String choice, Instant receivedAt) {}

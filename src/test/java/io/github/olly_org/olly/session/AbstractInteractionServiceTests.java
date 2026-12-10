@@ -6,16 +6,22 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.olly_org.olly.identity.TenantContext;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @SpringBootTest
+@RecordApplicationEvents
 abstract class AbstractInteractionServiceTests {
+
+  @Autowired ApplicationEvents events;
 
   @Autowired InteractionService interactions;
 
@@ -97,6 +103,21 @@ abstract class AbstractInteractionServiceTests {
     assertThat(closed.getClosedAt()).isNotNull();
     assertThatThrownBy(() -> interactions.close(interaction.getId()))
         .isInstanceOf(InteractionStateException.class);
+  }
+
+  @Test
+  void publishesEventsWhenOpenedAndClosed() {
+    Interaction interaction = createPoll(sessions.create(SessionKind.POLL).getId());
+
+    interactions.open(interaction.getId());
+    interactions.close(interaction.getId());
+
+    assertThat(events.stream(InteractionOpened.class))
+        .containsExactly(
+            new InteractionOpened(
+                interaction.getId(), TenantContext.DEFAULT_TENANT_ID, Set.of("1", "2")));
+    assertThat(events.stream(InteractionClosed.class))
+        .containsExactly(new InteractionClosed(interaction.getId()));
   }
 
   @Test

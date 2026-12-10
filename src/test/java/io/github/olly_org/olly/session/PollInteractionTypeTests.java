@@ -30,6 +30,14 @@ class PollInteractionTypeTests {
                 """));
   }
 
+  @Test
+  void offersTheStoredOptionIdsAsChoices() {
+    JsonNode stored =
+        poll.validate(json.readTree("{\"question\": \"q\", \"options\": [\"a\", \"b\", \"c\"]}"));
+
+    assertThat(poll.choices(stored)).containsExactlyInAnyOrder("1", "2", "3");
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {

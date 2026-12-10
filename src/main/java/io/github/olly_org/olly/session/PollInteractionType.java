@@ -3,6 +3,7 @@ package io.github.olly_org.olly.session;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -63,6 +64,15 @@ class PollInteractionType implements InteractionType {
       storedOptions.addObject().put("id", String.valueOf(i + 1)).put("label", label);
     }
     return stored;
+  }
+
+  @Override
+  public Set<String> choices(JsonNode definition) {
+    return definition
+        .get("options")
+        .valueStream()
+        .map(option -> option.get("id").stringValue())
+        .collect(Collectors.toUnmodifiableSet());
   }
 
   private static String text(JsonNode node, String field, int maxLength) {
