@@ -10,6 +10,8 @@ import io.github.olly_org.olly.voting.ingest.VoteLog;
 import io.github.olly_org.olly.voting.stage.Aggregate;
 import io.github.olly_org.olly.voting.stage.Recipe;
 import io.github.olly_org.olly.voting.stage.Recipes;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -43,14 +45,25 @@ class LiveTally implements SmartLifecycle {
   private final TallyView view;
   private final PubSub pubSub;
   private final JsonMapper json;
+  private final Counter published;
   private VoteLog.Subscription subscription;
 
-  LiveTally(VoteLog log, Recipes recipes, TallyView view, PubSub pubSub, JsonMapper json) {
+  LiveTally(
+      VoteLog log,
+      Recipes recipes,
+      TallyView view,
+      PubSub pubSub,
+      JsonMapper json,
+      MeterRegistry meters) {
     this.log = log;
     this.recipes = recipes;
     this.view = view;
     this.pubSub = pubSub;
     this.json = json;
+    this.published =
+        Counter.builder("olly.tally.snapshots")
+            .description("Tally snapshots published")
+            .register(meters);
   }
 
   @Override
@@ -104,6 +117,7 @@ class LiveTally implements SmartLifecycle {
     view.put(snapshot);
     pubSub.publish(
         TallySnapshot.channel(snapshot.interactionId()), json.writeValueAsBytes(snapshot));
+    published.increment();
   }
 
   private Live live(UUID interactionId, InteractionKind kind) {

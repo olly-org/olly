@@ -9,6 +9,7 @@ import io.github.olly_org.olly.session.InteractionKind;
 import io.github.olly_org.olly.session.InteractionOpened;
 import io.github.olly_org.olly.voting.stage.Recipes;
 import io.github.olly_org.olly.voting.stage.TestRecipes;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -27,6 +28,7 @@ class VoteServiceTests {
 
   private final List<Vote> appended = new CopyOnWriteArrayList<>();
   private final UUID participant = UUID.randomUUID();
+  private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
   private VoteService votes;
 
   @BeforeEach
@@ -113,9 +115,31 @@ class VoteServiceTests {
     assertThat(stored).extracting(Vote::voteId).containsExactly(voteId);
   }
 
-  private static VoteService service(VoteLog log) {
+  private VoteService service(VoteLog log) {
     return new VoteService(
-        log, RECIPES, () -> TenantContext.DEFAULT_TENANT_ID, Clock.fixed(NOW, ZoneOffset.UTC));
+        log,
+        RECIPES,
+        () -> TenantContext.DEFAULT_TENANT_ID,
+        Clock.fixed(NOW, ZoneOffset.UTC),
+        meters);
+  }
+
+  @Test
+  void countsAcceptedAndRejectedVotes() {
+    UUID voteId = UUID.randomUUID();
+    votes.cast(INTERACTION, voteId, participant, "1");
+    votes.cast(INTERACTION, voteId, participant, "1");
+    votes.cast(INTERACTION, UUID.randomUUID(), participant, "2");
+    assertThatThrownBy(() -> votes.cast(INTERACTION, UUID.randomUUID(), participant, "9"))
+        .isInstanceOf(InvalidVoteException.class);
+    assertThatThrownBy(() -> votes.cast(UUID.randomUUID(), UUID.randomUUID(), participant, "1"))
+        .isInstanceOf(InteractionNotOpenException.class);
+
+    assertThat(meters.get("olly.votes.accepted").counter().count()).isEqualTo(2);
+    assertThat(meters.get("olly.votes.rejected").tag("reason", "invalid").counter().count())
+        .isEqualTo(1);
+    assertThat(meters.get("olly.votes.rejected").tag("reason", "not_open").counter().count())
+        .isEqualTo(1);
   }
 
   @Test

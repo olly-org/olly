@@ -7,6 +7,8 @@ import io.github.olly_org.olly.session.InteractionOpened;
 import io.github.olly_org.olly.voting.stage.InputType;
 import io.github.olly_org.olly.voting.stage.Recipe;
 import io.github.olly_org.olly.voting.stage.Recipes;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -32,12 +34,29 @@ public class VoteService {
   private final Recipes recipes;
   private final TenantContext tenants;
   private final Clock clock;
+  private final Counter accepted;
+  private final Counter notOpen;
+  private final Counter invalid;
 
-  VoteService(VoteLog log, Recipes recipes, TenantContext tenants, Clock clock) {
+  VoteService(
+      VoteLog log, Recipes recipes, TenantContext tenants, Clock clock, MeterRegistry meters) {
     this.log = log;
     this.recipes = recipes;
     this.tenants = tenants;
     this.clock = clock;
+    this.accepted =
+        Counter.builder("olly.votes.accepted")
+            .description("Votes appended to the vote log")
+            .register(meters);
+    this.notOpen = rejected(meters, "not_open");
+    this.invalid = rejected(meters, "invalid");
+  }
+
+  private static Counter rejected(MeterRegistry meters, String reason) {
+    return Counter.builder("olly.votes.rejected")
+        .description("Votes refused, by reason")
+        .tag("reason", reason)
+        .register(meters);
   }
 
   /**
@@ -51,9 +70,16 @@ public class VoteService {
     Instant receivedAt = clock.instant();
     OpenInteraction interaction = open.get(interactionId);
     if (interaction == null || !interaction.tenantId().equals(tenants.currentTenantId())) {
+      notOpen.increment();
       throw new InteractionNotOpenException(interactionId);
     }
-    String value = interaction.input().accept(choice, interaction.choices());
+    String value;
+    try {
+      value = interaction.input().accept(choice, interaction.choices());
+    } catch (InvalidVoteException e) {
+      invalid.increment();
+      throw e;
+    }
     if (!interaction.voteIds().add(voteId)) {
       return;
     }
@@ -64,6 +90,7 @@ public class VoteService {
       interaction.voteIds().remove(voteId);
       throw e;
     }
+    accepted.increment();
   }
 
   @ApplicationModuleListener

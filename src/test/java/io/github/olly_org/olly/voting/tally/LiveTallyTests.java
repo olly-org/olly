@@ -8,6 +8,7 @@ import io.github.olly_org.olly.session.InteractionOpened;
 import io.github.olly_org.olly.voting.ingest.Vote;
 import io.github.olly_org.olly.voting.ingest.VoteLog;
 import io.github.olly_org.olly.voting.stage.TestRecipes;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -35,12 +36,13 @@ class LiveTallyTests {
   private final TallyView view = new InMemoryTallyView();
   private final List<byte[]> published = new CopyOnWriteArrayList<>();
   private final JsonMapper json = JsonMapper.builder().build();
+  private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
   private LiveTally tally;
 
   @BeforeEach
   void setUp() {
     PubSub pubSub = new RecordingPubSub(TallySnapshot.channel(INTERACTION), published);
-    tally = new LiveTally(log, TestRecipes.builtIn(), view, pubSub, json);
+    tally = new LiveTally(log, TestRecipes.builtIn(), view, pubSub, json, meters);
     tally.start();
     tally.on(new InteractionOpened(INTERACTION, UUID.randomUUID(), InteractionKind.POLL, CHOICES));
   }
@@ -82,6 +84,7 @@ class LiveTallyTests {
     tally.publishChanges();
 
     assertThat(published).hasSize(2);
+    assertThat(meters.get("olly.tally.snapshots").counter().count()).isEqualTo(2);
     assertThat(latest()).isEqualTo(new TallySnapshot(INTERACTION, 2, counts(0, 0, 1)));
   }
 
