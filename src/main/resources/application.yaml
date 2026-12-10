@@ -1,8 +1,14 @@
 spring:
   application:
     name: olly
+  graphql:
+    websocket:
+      path: /graphql
   mvc:
     problemdetails:
+      enabled: true
+  threads:
+    virtual:
       enabled: true
 
 # Olly settings (olly.*) default to a single standalone instance.
