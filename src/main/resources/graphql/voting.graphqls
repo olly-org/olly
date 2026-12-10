@@ -29,3 +29,8 @@ type Tally {
   "Votes per choice id, such as {\"1\": 4, \"2\": 7}. Each participant's latest vote counts once."
   counts: JSON!
 }
+
+type Subscription {
+  "The newest tally right away if there is one, then each newer one. A slow client skips to the newest."
+  tallyUpdated(interactionId: ID!): Tally!
+}
