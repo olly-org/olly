@@ -29,3 +29,4 @@ For more information on ADRs, read [this blog post by Michael Nygard](https://co
 | [0010](0010-expose-rest-and-graphql-over-shared-services.md) | Expose REST and GraphQL from each module over shared services | Accepted |
 | [0011](0011-gate-entry-points-by-role.md) | Gate entry points by deployment role | Accepted |
 | [0012](0012-store-interactions-with-kind-owned-definitions.md) | Store interactions in one table with kind-owned definitions | Accepted |
+| [0013](0013-compose-interaction-kinds-from-stages.md) | Compose interaction kinds from voting stages | Accepted |

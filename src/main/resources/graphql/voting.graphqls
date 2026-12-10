@@ -16,3 +16,16 @@ input CastVoteInput {
 type CastVotePayload {
   voteId: ID!
 }
+
+extend type Query {
+  "The newest live tally, or null if the interaction doesn't exist or hasn't been opened."
+  tally(interactionId: ID!): Tally
+}
+
+type Tally {
+  interactionId: ID!
+  "Increases with every snapshot; keep the snapshot with the highest seq."
+  seq: Int!
+  "Votes per choice id, such as {\"1\": 4, \"2\": 7}. Each participant's latest vote counts once."
+  counts: JSON!
+}
