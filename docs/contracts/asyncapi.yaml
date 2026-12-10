@@ -33,7 +33,9 @@ components:
           seq:
             type: integer
             format: int64
-            description: Increases with every snapshot. Clients drop any snapshot older than the one they have.
+            description: >-
+              Increases with every snapshot. Clients drop any snapshot older than the one they have.
+              After an interaction closes, the last snapshot holds its final counts.
           counts:
             type: object
             description: Votes per choice id. Each participant's latest vote counts once.

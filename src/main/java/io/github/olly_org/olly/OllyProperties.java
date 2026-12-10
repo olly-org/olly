@@ -1,5 +1,6 @@
 package io.github.olly_org.olly;
 
+import java.time.Duration;
 import java.util.EnumSet;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -17,7 +18,8 @@ public record OllyProperties(
     @DefaultValue("standalone") Mode mode,
     @DefaultValue NodeSettings node,
     @DefaultValue PubSubSettings pubsub,
-    @DefaultValue EventLogSettings eventLog) {
+    @DefaultValue EventLogSettings eventLog,
+    @DefaultValue VotingSettings voting) {
 
   public OllyProperties {
     switch (mode) {
@@ -94,6 +96,20 @@ public record OllyProperties(
     public enum Type {
       IN_MEMORY,
       KAFKA
+    }
+  }
+
+  /**
+   * How votes are counted.
+   *
+   * @param closeGrace How long after an interaction closes to wait for votes received before the
+   *     close that are still on their way, before its result is made final.
+   */
+  public record VotingSettings(@DefaultValue("2s") Duration closeGrace) {
+    public VotingSettings {
+      if (closeGrace.isNegative()) {
+        throw new IllegalArgumentException("olly.voting.close-grace must not be negative.");
+      }
     }
   }
 }

@@ -6,6 +6,7 @@ import io.github.olly_org.olly.OllyProperties.EventLogSettings;
 import io.github.olly_org.olly.OllyProperties.Mode;
 import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
 import io.github.olly_org.olly.OllyProperties.PubSubSettings;
+import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
@@ -27,7 +28,15 @@ class OllyPropertiesTests {
       assertThat(properties.node().runsAllRoles()).isTrue();
       assertThat(properties.pubsub().type()).isEqualTo(PubSubSettings.Type.IN_MEMORY);
       assertThat(properties.eventLog().type()).isEqualTo(EventLogSettings.Type.IN_MEMORY);
+      assertThat(properties.voting().closeGrace()).isEqualTo(Duration.ofSeconds(2));
     });
+  }
+
+  @Test
+  void rejectsANegativeCloseGrace() {
+    runner
+        .withPropertyValues("olly.voting.close-grace=-1s")
+        .run(context -> assertFailsMentioning(context, "olly.voting.close-grace"));
   }
 
   @Test

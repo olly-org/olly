@@ -110,7 +110,7 @@ abstract class AbstractInteractionServiceTests {
     Interaction interaction = createPoll(sessions.create(SessionKind.POLL).getId());
 
     interactions.open(interaction.getId());
-    interactions.close(interaction.getId());
+    Interaction closed = interactions.close(interaction.getId());
 
     assertThat(events.stream(InteractionOpened.class))
         .containsExactly(
@@ -120,7 +120,9 @@ abstract class AbstractInteractionServiceTests {
                 InteractionKind.POLL,
                 Set.of("1", "2")));
     assertThat(events.stream(InteractionClosed.class))
-        .containsExactly(new InteractionClosed(interaction.getId()));
+        .containsExactly(
+            new InteractionClosed(
+                interaction.getId(), TenantContext.DEFAULT_TENANT_ID, closed.getClosedAt()));
   }
 
   @Test
