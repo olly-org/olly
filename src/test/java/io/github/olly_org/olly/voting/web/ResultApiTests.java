@@ -42,6 +42,7 @@ class ResultApiTests {
       new ParameterizedTypeReference<>() {};
   private static final int VOTER_THREADS = 8;
   private static final int PARTICIPANTS_PER_THREAD = 40;
+  private static final int PARTICIPANTS = VOTER_THREADS * PARTICIPANTS_PER_THREAD;
 
   @Value("${local.server.port}")
   int port;
@@ -103,7 +104,7 @@ class ResultApiTests {
             }
           });
         }
-        Thread.sleep(300);
+        await().atMost(Duration.ofSeconds(30)).until(() -> logged.size() >= 2 * PARTICIPANTS);
         closed = http.post().uri("/api/v1/interactions/{id}/close", id).retrieve().body(JSON);
         closeReturned.set(true);
         Thread.sleep(300);
@@ -121,7 +122,7 @@ class ResultApiTests {
       assertThat(result.get("winners")).isEqualTo(winners(recount));
       assertThat(logged.stream().filter(vote -> !vote.receivedAt().isAfter(closedAt)))
           .as("votes counted")
-          .hasSizeGreaterThan(VOTER_THREADS * PARTICIPANTS_PER_THREAD);
+          .hasSizeGreaterThanOrEqualTo(2 * PARTICIPANTS);
       assertThat(sentAfterClose).as("votes sent after the close").isNotEmpty();
       assertThat(logged)
           .filteredOn(vote -> acceptedAfterClose.contains(vote.voteId()))
