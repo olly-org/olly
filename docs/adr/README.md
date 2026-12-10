@@ -30,4 +30,4 @@ For more information on ADRs, read [this blog post by Michael Nygard](https://co
 | [0011](0011-gate-entry-points-by-role.md) | Gate entry points by deployment role | Accepted |
 | [0012](0012-store-interactions-with-kind-owned-definitions.md) | Store interactions in one table with kind-owned definitions | Accepted |
 | [0013](0013-compose-interaction-kinds-from-stages.md) | Compose interaction kinds from voting stages | Accepted |
-| [0014](0014-close-interactions-at-an-instant.md) | Close interactions at an instant and finalize results after a grace period | Proposed |
+| [0014](0014-close-interactions-at-an-instant.md) | Close interactions at an instant and finalize results after a grace period | Accepted |

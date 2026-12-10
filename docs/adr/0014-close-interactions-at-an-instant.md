@@ -1,6 +1,6 @@
 # 0014. Close interactions at an instant and finalize results after a grace period
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-10
 
 ## Context
