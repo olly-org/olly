@@ -2,13 +2,16 @@ asyncapi: 3.0.0
 info:
   title: Olly realtime
   version: 0.1.0
-  description: Live updates Olly sends to clients over WebSocket and SSE. Draft; not implemented yet.
+  description: >-
+    Live updates Olly sends to clients. Each channel is streamed over SSE at
+    `GET /api/v1/{channel}/stream` and as a GraphQL subscription over graphql-ws at `/graphql`.
 channels:
   interactionTally:
     address: interactions/{interactionId}/tally
     parameters:
       interactionId:
         description: Interaction id (UUID).
+    description: Also the `tallyUpdated(interactionId)` GraphQL subscription.
     messages:
       tallySnapshot:
         $ref: '#/components/messages/TallySnapshot'
