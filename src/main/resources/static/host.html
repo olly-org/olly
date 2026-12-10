@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Olly host</title>
+  <link rel="stylesheet" href="olly.css">
+</head>
+<body>
+  <h1>Olly host</h1>
+
+  <section id="start">
+    <p>Start a session, then ask your audience to join on their phones.</p>
+    <button id="start-session">Start a session</button>
+  </section>
+
+  <section id="session" hidden>
+    <p>Join at <a id="join-link"></a> with code</p>
+    <p class="join-code" id="join-code"></p>
+    <p class="status" id="localhost-hint" hidden>Phones can't reach localhost: open this page by your computer's network address instead.</p>
+  </section>
+
+  <form id="poll-form" hidden>
+    <h2>New poll</h2>
+    <label for="question">Question</label>
+    <input id="question" required maxlength="500">
+    <label for="options">Options, one per line (2 to 20)</label>
+    <textarea id="options" rows="4" required></textarea>
+    <div class="row"><button type="submit">Create poll</button></div>
+  </form>
+
+  <section id="poll" hidden>
+    <p class="question" id="poll-question"></p>
+    <div id="bars"></div>
+    <p id="total"></p>
+    <div class="row">
+      <button id="open">Open voting</button>
+      <button id="close" hidden>Close voting</button>
+      <button id="new-poll" class="secondary" hidden>New poll</button>
+    </div>
+  </section>
+
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    let session;
+    let poll;
+    let stream;
+
+    function show(message, isError = false) {
+      $("status").textContent = message;
+      $("status").classList.toggle("error", isError);
+    }
+
+    async function api(method, path, body) {
+      const response = await fetch("/api/v1" + path, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        const error = new Error(data?.detail ?? data?.title ?? response.statusText);
+        error.status = response.status;
+        throw error;
+      }
+      return data;
+    }
+
+    async function run(action) {
+      show("");
+      try {
+        await action();
+      } catch (error) {
+        show(error.message, true);
+      }
+    }
+
+    $("start-session").onclick = () => run(async () => {
+      session = await api("POST", "/sessions", { kind: "poll" });
+      const link = new URL("play.html?code=" + session.joinCode, location.href).href;
+      $("join-link").href = link;
+      $("join-link").textContent = new URL("play.html", location.href).href;
+      $("join-code").textContent = session.joinCode;
+      $("localhost-hint").hidden = !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+      $("start").hidden = true;
+      $("session").hidden = false;
+      $("poll-form").hidden = false;
+    });
+
+    $("poll-form").onsubmit = (event) => {
+      event.preventDefault();
+      run(async () => {
+        const options = $("options").value.split("\n").map((o) => o.trim()).filter(Boolean);
+        poll = await api("POST", `/sessions/${session.id}/interactions`, {
+          kind: "poll",
+          definition: { question: $("question").value.trim(), options },
+        });
+        $("poll-form").hidden = true;
+        $("poll").hidden = false;
+        $("poll-question").textContent = poll.definition.question;
+        $("open").hidden = false;
+        $("close").hidden = true;
+        $("new-poll").hidden = true;
+        drawBars(Object.fromEntries(poll.definition.options.map((o) => [o.id, 0])), []);
+      });
+    };
+
+    $("open").onclick = () => run(async () => {
+      await api("POST", `/interactions/${poll.id}/open`);
+      $("open").hidden = true;
+      $("close").hidden = false;
+      follow(poll.id);
+    });
+
+    $("close").onclick = () => run(async () => {
+      await api("POST", `/interactions/${poll.id}/close`);
+      $("close").hidden = true;
+      show("Voting closed. Counting the final result…");
+      const result = await awaitResult(poll.id);
+      stream?.close();
+      drawBars(result.counts, result.winners);
+      show(winnerText(result.winners));
+      $("new-poll").hidden = false;
+    });
+
+    $("new-poll").onclick = () => {
+      $("poll").hidden = true;
+      $("poll-form").reset();
+      $("poll-form").hidden = false;
+      show("");
+    };
+
+    /** Draws bars from each snapshot, keeping only the newest one. */
+    function follow(id) {
+      stream?.close();
+      let newest = 0;
+      stream = new EventSource(`/api/v1/interactions/${id}/tally/stream`);
+      stream.onmessage = (event) => {
+        const snapshot = JSON.parse(event.data);
+        if (snapshot.seq > newest) {
+          newest = snapshot.seq;
+          drawBars(snapshot.counts, []);
+        }
+      };
+    }
+
+    /** The result is final a moment after closing, once late votes have arrived. */
+    async function awaitResult(id) {
+      for (let attempt = 0; attempt < 60; attempt++) {
+        try {
+          return await api("GET", `/interactions/${id}/result`);
+        } catch (error) {
+          if (error.status !== 404) throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      throw new Error("The result isn't ready yet. Reload to try again.");
+    }
+
+    function drawBars(counts, winners) {
+      const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+      $("bars").replaceChildren(...poll.definition.options.map((option) => {
+        const count = counts[option.id] ?? 0;
+        const bar = document.createElement("div");
+        bar.className = "bar" + (winners.includes(option.id) ? " winner" : "");
+        const label = document.createElement("div");
+        label.className = "bar-label";
+        const name = document.createElement("span");
+        name.textContent = option.label;
+        const value = document.createElement("span");
+        value.textContent = count;
+        label.append(name, value);
+        const track = document.createElement("div");
+        track.className = "bar-track";
+        const fill = document.createElement("div");
+        fill.className = "bar-fill";
+        fill.style.width = total ? (100 * count / total) + "%" : "0";
+        track.append(fill);
+        bar.append(label, track);
+        return bar;
+      }));
+      $("total").textContent = total === 1 ? "1 vote" : `${total} votes`;
+    }
+
+    function winnerText(winners) {
+      const labels = poll.definition.options
+        .filter((option) => winners.includes(option.id))
+        .map((option) => option.label);
+      if (labels.length === 0) return "Voting closed. Nobody voted.";
+      if (labels.length === 1) return `Voting closed. ${labels[0]} wins.`;
+      return `Voting closed. Tie between ${labels.join(" and ")}.`;
+    }
+  </script>
+</body>
+</html>

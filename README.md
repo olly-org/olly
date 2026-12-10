@@ -13,6 +13,14 @@ curl -i -X POST localhost:8080/api/v1/sessions -H 'Content-Type: application/jso
 The REST API is documented at `/swagger-ui.html` and the GraphQL endpoint is `/graphql`.
 Available session kinds are listed at `/api/v1/session-kinds` and by the `sessionKinds` GraphQL query.
 
+## Run a live poll
+
+1. Start Olly with `./gradlew bootRun`.
+2. On your computer, open `http://<your-ip>:8080/host.html`, using its address on your network (on macOS, `ipconfig getifaddr en0`), so phones can reach the join link.
+3. Start a session and create a poll.
+4. On each phone, open `http://<your-ip>:8080/play.html` and enter the join code.
+5. Open voting, watch the bars move, then close voting to see the result.
+
 ## Configuration
 
 With no configuration, Olly runs as a single standalone instance:
