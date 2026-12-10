@@ -98,6 +98,20 @@ class TallyFeedTests {
     assertThat(pubSub.listeners(TallySnapshot.channel(INTERACTION))).isEmpty();
   }
 
+  @Test
+  void followsAgainOnceRestarted() {
+    feed.start();
+    feed.stop();
+    feed.start();
+    Recorder recorder = new Recorder(Long.MAX_VALUE);
+    feed.follow(INTERACTION).subscribe(recorder);
+
+    publish(snapshot(1));
+
+    assertThat(recorder.completed).isFalse();
+    assertThat(recorder.seqs()).containsExactly(1L);
+  }
+
   private void publish(TallySnapshot snapshot) {
     pubSub.publish(TallySnapshot.channel(INTERACTION), json.writeValueAsBytes(snapshot));
   }
