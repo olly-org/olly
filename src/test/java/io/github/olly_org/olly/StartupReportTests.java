@@ -7,8 +7,10 @@ import io.github.olly_org.olly.OllyProperties.Mode;
 import io.github.olly_org.olly.OllyProperties.NodeSettings;
 import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
 import io.github.olly_org.olly.OllyProperties.PubSubSettings;
+import io.github.olly_org.olly.OllyProperties.RoomSettings;
 import io.github.olly_org.olly.OllyProperties.VotingSettings;
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -23,7 +25,8 @@ class StartupReportTests {
             new NodeSettings(Set.of(Role.GATEWAY, Role.API, Role.CORE)),
             new PubSubSettings(PubSubSettings.Type.IN_MEMORY),
             new EventLogSettings(EventLogSettings.Type.IN_MEMORY),
-            new VotingSettings(Duration.ofSeconds(2)));
+            new VotingSettings(Duration.ofSeconds(2)),
+            new RoomSettings(List.of()));
     StartupReport report =
         new StartupReport(
             olly, new DriverManagerDataSource("jdbc:h2:mem:startup;DB_CLOSE_DELAY=-1", "sa", ""));

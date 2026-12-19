@@ -2,6 +2,7 @@ package io.github.olly_org.olly;
 
 import java.time.Duration;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -19,7 +20,8 @@ public record OllyProperties(
     @DefaultValue NodeSettings node,
     @DefaultValue PubSubSettings pubsub,
     @DefaultValue EventLogSettings eventLog,
-    @DefaultValue VotingSettings voting) {
+    @DefaultValue VotingSettings voting,
+    @DefaultValue RoomSettings room) {
 
   public OllyProperties {
     switch (mode) {
@@ -110,6 +112,17 @@ public record OllyProperties(
       if (closeGrace.isNegative()) {
         throw new IllegalArgumentException("olly.voting.close-grace must not be negative.");
       }
+    }
+  }
+
+  /**
+   * Room game settings.
+   *
+   * @param blockedWords Additional case-insensitive terms rejected by room text moderation.
+   */
+  public record RoomSettings(@DefaultValue({}) List<String> blockedWords) {
+    public RoomSettings {
+      blockedWords = blockedWords == null ? List.of() : List.copyOf(blockedWords);
     }
   }
 }
