@@ -1,0 +1,88 @@
+extend type Query {
+  "Public metadata for an active room, or null if not found."
+  room(id: ID!): Room
+  "Public metadata for a session's active room, or null if none."
+  roomBySession(sessionId: ID!): Room
+  "A viewer's personalized projection of a room, authenticated by host or resume token."
+  roomView(roomId: ID!, token: String!): RoomView
+}
+
+extend type Mutation {
+  "Opens an authoritative room for an open session and returns the host token once."
+  openRoom(sessionId: ID!): OpenedRoom!
+  "Joins an active room by session join code and returns a resume token once."
+  joinRoom(input: JoinRoomInput!): JoinedRoom!
+  "Reconnects a host or participant to a room with their token."
+  resumeRoom(roomId: ID!, token: String!): ResumedRoom!
+  "Submits a host or participant action to a room."
+  sendRoomInput(input: SendRoomInput!): RoomView!
+}
+
+input JoinRoomInput {
+  joinCode: String!
+  displayName: String!
+}
+
+input SendRoomInput {
+  roomId: ID!
+  token: String!
+  "Client-generated UUID reused when retrying."
+  inputId: ID!
+  kind: String!
+  payload: JSON
+}
+
+type Room {
+  roomId: ID!
+  sessionId: ID!
+  kind: String!
+  version: Int!
+  participantCount: Int!
+  "ISO-8601 instant in UTC when the next room timer fires, or null."
+  nextDeadline: String
+}
+
+type OpenedRoom {
+  roomId: ID!
+  sessionId: ID!
+  joinCode: String!
+  kind: String!
+  hostToken: String!
+  version: Int!
+  nextDeadline: String
+  view: JSON!
+}
+
+type JoinedRoom {
+  roomId: ID!
+  sessionId: ID!
+  participantId: ID!
+  displayName: String!
+  resumeToken: String!
+  version: Int!
+  nextDeadline: String
+  view: JSON!
+}
+
+type ResumedRoom {
+  roomId: ID!
+  sessionId: ID!
+  role: RoomViewerRole!
+  participantId: ID
+  displayName: String
+  version: Int!
+  nextDeadline: String
+  view: JSON!
+}
+
+enum RoomViewerRole {
+  HOST
+  PLAYER
+}
+
+type RoomView {
+  roomId: ID!
+  version: Int!
+  nextDeadline: String
+  view: JSON!
+}
