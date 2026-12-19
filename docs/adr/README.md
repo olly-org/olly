@@ -31,3 +31,4 @@ For more information on ADRs, read [this blog post by Michael Nygard](https://co
 | [0012](0012-store-interactions-with-kind-owned-definitions.md) | Store interactions in one table with kind-owned definitions | Accepted |
 | [0013](0013-compose-interaction-kinds-from-stages.md) | Compose interaction kinds from voting stages | Accepted |
 | [0014](0014-close-interactions-at-an-instant.md) | Close interactions at an instant and finalize results after a grace period | Accepted |
+| [0015](0015-isolate-rooms-behind-ports-and-game-spi.md) | Isolate rooms behind ports and a stateless game SPI | Accepted |
