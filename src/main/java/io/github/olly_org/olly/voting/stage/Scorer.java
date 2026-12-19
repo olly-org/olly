@@ -12,4 +12,8 @@ public interface Scorer {
    * @param votes each participant's vote that counted
    */
   Map<UUID, Long> score(Map<UUID, Vote> votes, Outcome outcome);
+
+  default Map<UUID, Long> score(Map<UUID, Vote> votes, Outcome outcome, ResolutionContext context) {
+    return score(votes, outcome);
+  }
 }

@@ -146,7 +146,10 @@ class InteractionApiTests {
     Map<?, ?> data =
         (Map<?, ?>) graphQl(Map.of("query", "{ interactionKinds { id displayName } }")).get("data");
 
-    assertThat(rest).containsExactly(Map.of("id", "poll", "displayName", "Poll"));
+    assertThat(rest)
+        .containsExactly(
+            Map.of("id", "poll", "displayName", "Poll"),
+            Map.of("id", "quiz", "displayName", "Quiz"));
     assertThat(data.get("interactionKinds")).isEqualTo(rest);
   }
 
@@ -192,7 +195,7 @@ class InteractionApiTests {
                     Map.of("sessionId", sessionId, "kind", "poll", "definition", List.of()))));
 
     assertThat(unknownKind.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-    assertThat((String) unknownKind.getBody().get("detail")).contains("Available: poll");
+    assertThat((String) unknownKind.getBody().get("detail")).contains("Available: poll, quiz");
     assertThat(badDefinition.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     assertThat(badDefinition.getBody()).containsEntry("title", "Invalid interaction definition");
     assertThat(graphQl.get("errors").toString()).contains("BAD_REQUEST");

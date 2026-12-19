@@ -4,10 +4,13 @@ import io.github.olly_org.olly.ConditionalOnRole;
 import io.github.olly_org.olly.OllyProperties;
 import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
 import io.github.olly_org.olly.session.InteractionClosed;
+import io.github.olly_org.olly.voting.leaderboard.LeaderboardService;
 import io.github.olly_org.olly.voting.result.ResultService;
+import io.github.olly_org.olly.voting.stage.Outcome;
 import io.github.olly_org.olly.voting.stage.Recipe;
 import java.time.Duration;
 import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.modulith.events.ApplicationModuleListener;
@@ -16,8 +19,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Makes a closed interaction's result final once votes received before the close have had the grace
- * period to arrive: it resolves the final counts with the kind's {@link Recipe#resolver()}, saves
- * the result and publishes the final snapshot.
+ * period to arrive: it resolves the final counts with the kind's {@link Recipe#resolver()}, awards
+ * points with {@link Recipe#scorer()}, saves the result and publishes the final snapshot.
  */
 @ConditionalOnRole(Role.CORE)
 @Component
@@ -26,13 +29,19 @@ class ResultFinalizer {
 
   private final LiveTally tally;
   private final ResultService results;
+  private final LeaderboardService leaderboard;
   private final TaskScheduler scheduler;
   private final Duration grace;
 
   ResultFinalizer(
-      LiveTally tally, ResultService results, TaskScheduler scheduler, OllyProperties olly) {
+      LiveTally tally,
+      ResultService results,
+      LeaderboardService leaderboard,
+      TaskScheduler scheduler,
+      OllyProperties olly) {
     this.tally = tally;
     this.results = results;
+    this.leaderboard = leaderboard;
     this.scheduler = scheduler;
     this.grace = olly.voting().closeGrace();
   }
@@ -48,11 +57,13 @@ class ResultFinalizer {
         .ifPresentOrElse(
             finished -> {
               Map<String, Long> counts = finished.snapshot().counts();
-              results.record(
-                  event.interactionId(),
-                  event.tenantId(),
-                  counts,
-                  finished.recipe().resolver().resolve(counts));
+              Outcome outcome = finished.recipe().resolver().resolve(counts, finished.context());
+              results.record(event.interactionId(), event.tenantId(), counts, outcome);
+              Map<UUID, Long> points =
+                  finished.recipe().scorer().score(finished.votes(), outcome, finished.context());
+              if (!points.isEmpty() && finished.sessionId() != null) {
+                leaderboard.award(finished.sessionId(), event.tenantId(), points);
+              }
               tally.publish(finished.snapshot());
             },
             () ->

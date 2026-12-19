@@ -10,6 +10,7 @@ import io.github.olly_org.olly.voting.ingest.VoteLog;
 import io.github.olly_org.olly.voting.stage.Aggregate;
 import io.github.olly_org.olly.voting.stage.Recipe;
 import io.github.olly_org.olly.voting.stage.Recipes;
+import io.github.olly_org.olly.voting.stage.ResolutionContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
@@ -87,7 +88,9 @@ class LiveTally implements SmartLifecycle {
   @ApplicationModuleListener
   void on(InteractionOpened event) {
     if (recipes.find(event.kind()).isPresent()) {
-      live(event.interactionId(), event.kind()).offer(event.choices());
+      Live live = live(event.interactionId(), event.kind());
+      live.opened(event.sessionId(), event.openedAt(), event.correctChoice());
+      live.offer(event.choices());
     }
   }
 
@@ -109,8 +112,7 @@ class LiveTally implements SmartLifecycle {
     if (live == null) {
       return Optional.empty();
     }
-    TallySnapshot snapshot = live.finalSnapshot(closedAt);
-    return Optional.of(new Finished(snapshot, live.recipe));
+    return Optional.of(live.finish(closedAt));
   }
 
   void publish(TallySnapshot snapshot) {
@@ -133,8 +135,13 @@ class LiveTally implements SmartLifecycle {
         });
   }
 
-  /** A finished interaction's final snapshot, and the recipe to resolve it with. */
-  record Finished(TallySnapshot snapshot, Recipe recipe) {}
+  /** A finished interaction's final snapshot, counted votes, scoring context and recipe. */
+  record Finished(
+      TallySnapshot snapshot,
+      Recipe recipe,
+      UUID sessionId,
+      Map<UUID, Vote> votes,
+      ResolutionContext context) {}
 
   /** One interaction's votes and count, plus what has changed since its last snapshot. */
   private static final class Live {
@@ -144,12 +151,21 @@ class LiveTally implements SmartLifecycle {
     private final Queue<Vote> votes = new ConcurrentLinkedQueue<>();
     private final Set<String> offered = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean changed = new AtomicBoolean();
+    private volatile UUID sessionId;
+    private volatile Instant openedAt;
+    private volatile String correctChoice;
     private long seq;
 
     Live(UUID interactionId, Recipe recipe) {
       this.interactionId = interactionId;
       this.recipe = recipe;
       this.aggregate = recipe.aggregator().start();
+    }
+
+    void opened(UUID sessionId, Instant openedAt, String correctChoice) {
+      this.sessionId = sessionId;
+      this.openedAt = openedAt;
+      this.correctChoice = correctChoice;
     }
 
     /** Adds choices with no votes yet, so snapshots list them with a count of zero. */
@@ -176,10 +192,12 @@ class LiveTally implements SmartLifecycle {
      * Recounts the votes received at or before closedAt, in the order they arrived, so a vote
      * changed after the close still counts as it was.
      */
-    TallySnapshot finalSnapshot(Instant closedAt) {
+    Finished finish(Instant closedAt) {
       Aggregate recount = recipe.aggregator().start();
       votes.stream().filter(vote -> !vote.receivedAt().isAfter(closedAt)).forEach(recount::apply);
-      return new TallySnapshot(interactionId, ++seq, withOffered(recount));
+      TallySnapshot snapshot = new TallySnapshot(interactionId, ++seq, withOffered(recount));
+      ResolutionContext context = new ResolutionContext(openedAt, closedAt, correctChoice);
+      return new Finished(snapshot, recipe, sessionId, recount.votes(), context);
     }
 
     private Map<String, Long> withOffered(Aggregate aggregate) {

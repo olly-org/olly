@@ -3,6 +3,7 @@ package io.github.olly_org.olly.session;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
@@ -22,6 +23,10 @@ public class InteractionTypes {
                       throw new IllegalStateException(
                           "Two interaction types registered for kind '" + first.kind() + "'.");
                     }));
+  }
+
+  public Optional<InteractionType> find(InteractionKind kind) {
+    return Optional.ofNullable(byKind.get(kind));
   }
 
   public InteractionType require(InteractionKind kind) {

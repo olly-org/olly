@@ -16,4 +16,14 @@ class RecipeConfiguration {
         new PluralityResolver(),
         new NoScorer());
   }
+
+  @Bean
+  Recipe quizRecipe() {
+    return new Recipe(
+        InteractionKind.QUIZ,
+        new ChoiceInput(),
+        new CountAggregator(),
+        new AnswerKeyResolver(),
+        new SpeedScorer());
+  }
 }

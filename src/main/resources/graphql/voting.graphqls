@@ -22,6 +22,14 @@ extend type Query {
   tally(interactionId: ID!): Tally
   "The final result, or null if the interaction doesn't exist or its result isn't final yet."
   result(interactionId: ID!): InteractionResult
+  "Top participants by score in a session, highest first."
+  leaderboard(sessionId: ID!, limit: Int): [LeaderboardEntry!]!
+}
+
+type LeaderboardEntry {
+  participantId: ID!
+  score: Int!
+  rank: Int!
 }
 
 type Tally {

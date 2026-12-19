@@ -27,7 +27,7 @@ abstract class AbstractMigrationTests {
   @Test
   void appliesEveryMigration() {
     assertThat(flyway.info().pending()).isEmpty();
-    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
+    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("7");
   }
 
   @Test
@@ -119,6 +119,50 @@ abstract class AbstractMigrationTests {
   void rejectsInteractionsOfUnknownSessions() {
     assertThatThrownBy(() -> insertInteraction(UUID.randomUUID(), "poll", "DRAFT"))
         .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @Transactional
+  void rejectsDuplicateLeaderboardEntryPerParticipantAndSession() {
+    UUID sessionId = insertSession("LDB234", "quiz", "OPEN");
+    UUID participantId = UUID.randomUUID();
+    insertLeaderboardEntry(sessionId, participantId, 100);
+
+    assertThatThrownBy(() -> insertLeaderboardEntry(sessionId, participantId, 200))
+        .isInstanceOf(DuplicateKeyException.class);
+  }
+
+  @Test
+  @Transactional
+  void rejectsNegativeLeaderboardScore() {
+    UUID sessionId = insertSession("LDN234", "quiz", "OPEN");
+
+    assertThatThrownBy(() -> insertLeaderboardEntry(sessionId, UUID.randomUUID(), -1))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @Transactional
+  void rejectsLeaderboardEntryOfUnknownSession() {
+    assertThatThrownBy(() -> insertLeaderboardEntry(UUID.randomUUID(), UUID.randomUUID(), 50))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  private void insertLeaderboardEntry(UUID sessionId, UUID participantId, long score) {
+    OffsetDateTime now = OffsetDateTime.now();
+    jdbc.update(
+        """
+        INSERT INTO leaderboard_entries
+            (id, tenant_id, session_id, participant_id, score, version, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 0, ?, ?)
+        """,
+        UUID.randomUUID(),
+        DEFAULT_TENANT_ID,
+        sessionId,
+        participantId,
+        score,
+        now,
+        now);
   }
 
   private void insertInteraction(UUID sessionId, String kind, String state) {

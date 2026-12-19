@@ -109,16 +109,19 @@ abstract class AbstractInteractionServiceTests {
   void publishesEventsWhenOpenedAndClosed() {
     Interaction interaction = createPoll(sessions.create(SessionKind.POLL).getId());
 
-    interactions.open(interaction.getId());
+    Interaction opened = interactions.open(interaction.getId());
     Interaction closed = interactions.close(interaction.getId());
 
     assertThat(events.stream(InteractionOpened.class))
         .containsExactly(
             new InteractionOpened(
                 interaction.getId(),
+                interaction.getSessionId(),
                 TenantContext.DEFAULT_TENANT_ID,
                 InteractionKind.POLL,
-                Set.of("1", "2")));
+                Set.of("1", "2"),
+                opened.getOpenedAt(),
+                null));
     assertThat(events.stream(InteractionClosed.class))
         .containsExactly(
             new InteractionClosed(
@@ -148,7 +151,7 @@ abstract class AbstractInteractionServiceTests {
     assertThatThrownBy(() ->
             interactions.create(sessionId, new InteractionKind("acme.bingo"), pollDefinition()))
         .isInstanceOf(UnknownInteractionKindException.class)
-        .hasMessageContaining("Available: poll");
+        .hasMessageContaining("Available: poll, quiz");
     assertThatThrownBy(() -> interactions.open(UUID.randomUUID()))
         .isInstanceOf(InteractionNotFoundException.class);
   }
