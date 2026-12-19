@@ -1,10 +1,11 @@
 asyncapi: 3.0.0
 info:
   title: Olly realtime
-  version: 0.1.0
+  version: 0.2.0
   description: >-
-    Live updates Olly sends to clients. Each channel is streamed over SSE at
-    `GET /api/v1/{channel}/stream` and as a GraphQL subscription over graphql-ws at `/graphql`.
+    Live updates Olly exchanges with clients. Interaction tallies stream over SSE at
+    `GET /api/v1/{channel}/stream` and as GraphQL subscriptions over graphql-ws at `/graphql`.
+    Interactive rooms use a raw bidirectional JSON WebSocket at `/ws/rooms/{roomId}`.
 channels:
   interactionTally:
     address: interactions/{interactionId}/tally
@@ -15,11 +16,57 @@ channels:
     messages:
       tallySnapshot:
         $ref: '#/components/messages/TallySnapshot'
+  roomSession:
+    address: ws/rooms/{roomId}
+    parameters:
+      roomId:
+        description: Room id (UUID).
+    description: >-
+      Raw WebSocket for one room. Clients must send `hello` as the first frame (never pass tokens
+      in the query string) and receive viewer-specific snapshots.
+    messages:
+      hello:
+        $ref: '#/components/messages/RoomHello'
+      input:
+        $ref: '#/components/messages/RoomInput'
+      ping:
+        $ref: '#/components/messages/RoomPing'
+      welcome:
+        $ref: '#/components/messages/RoomWelcome'
+      view:
+        $ref: '#/components/messages/RoomView'
+      ack:
+        $ref: '#/components/messages/RoomAck'
+      pong:
+        $ref: '#/components/messages/RoomPong'
+      error:
+        $ref: '#/components/messages/RoomError'
+      reconnect:
+        $ref: '#/components/messages/RoomReconnect'
 operations:
   sendInteractionTally:
     action: send
     channel:
       $ref: '#/channels/interactionTally'
+  receiveRoomClientFrame:
+    action: receive
+    channel:
+      $ref: '#/channels/roomSession'
+    messages:
+      - $ref: '#/channels/roomSession/messages/hello'
+      - $ref: '#/channels/roomSession/messages/input'
+      - $ref: '#/channels/roomSession/messages/ping'
+  sendRoomServerFrame:
+    action: send
+    channel:
+      $ref: '#/channels/roomSession'
+    messages:
+      - $ref: '#/channels/roomSession/messages/welcome'
+      - $ref: '#/channels/roomSession/messages/view'
+      - $ref: '#/channels/roomSession/messages/ack'
+      - $ref: '#/channels/roomSession/messages/pong'
+      - $ref: '#/channels/roomSession/messages/error'
+      - $ref: '#/channels/roomSession/messages/reconnect'
 components:
   messages:
     TallySnapshot:
@@ -42,3 +89,119 @@ components:
             additionalProperties:
               type: integer
               format: int64
+    RoomHello:
+      payload:
+        type: object
+        required: [type, token]
+        properties:
+          type:
+            const: hello
+          token:
+            type: string
+            description: Host token or participant resume token.
+    RoomInput:
+      payload:
+        type: object
+        required: [type, inputId, kind]
+        properties:
+          type:
+            const: input
+          inputId:
+            type: string
+            format: uuid
+            description: Client-generated UUID reused when retrying.
+          kind:
+            type: string
+            description: Game-defined input kind.
+          payload:
+            type: object
+            description: Game-defined JSON payload.
+    RoomPing:
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type:
+            const: ping
+    RoomWelcome:
+      payload:
+        type: object
+        required: [type, roomId, role]
+        properties:
+          type:
+            const: welcome
+          roomId:
+            type: string
+            format: uuid
+          role:
+            type: string
+            enum: [HOST, PLAYER]
+          participantId:
+            type: string
+            format: uuid
+            description: Present when role is PLAYER.
+    RoomView:
+      payload:
+        type: object
+        required: [type, roomId, version, view]
+        properties:
+          type:
+            const: view
+          roomId:
+            type: string
+            format: uuid
+          version:
+            type: integer
+            format: int64
+            description: Monotonically increasing room transition version.
+          nextDeadline:
+            type: [string, 'null']
+            format: date-time
+          view:
+            type: object
+            description: Personalized game view for this viewer only.
+    RoomAck:
+      payload:
+        type: object
+        required: [type, inputId, version]
+        properties:
+          type:
+            const: ack
+          inputId:
+            type: string
+            format: uuid
+          version:
+            type: integer
+            format: int64
+    RoomPong:
+      payload:
+        type: object
+        required: [type]
+        properties:
+          type:
+            const: pong
+    RoomError:
+      payload:
+        type: object
+        required: [type, code, message]
+        properties:
+          type:
+            const: error
+          inputId:
+            type: string
+            format: uuid
+          code:
+            type: string
+            enum: [BAD_REQUEST, UNAUTHORIZED, NOT_FOUND]
+          message:
+            type: string
+    RoomReconnect:
+      payload:
+        type: object
+        required: [type, reason]
+        properties:
+          type:
+            const: reconnect
+          reason:
+            type: string
+            enum: [slow_consumer, server_shutdown]
