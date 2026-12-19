@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 
 class VoteServiceTests {
   private static final Instant NOW = Instant.parse("2026-12-09T12:00:00Z");
+  private static final UUID SESSION = UUID.randomUUID();
   private static final UUID INTERACTION = UUID.randomUUID();
   private static final Recipes RECIPES = TestRecipes.builtIn();
 
@@ -38,7 +39,13 @@ class VoteServiceTests {
     votes = service(log);
     votes.on(
         new InteractionOpened(
-            INTERACTION, TenantContext.DEFAULT_TENANT_ID, InteractionKind.POLL, Set.of("1", "2")));
+            INTERACTION,
+            SESSION,
+            TenantContext.DEFAULT_TENANT_ID,
+            InteractionKind.POLL,
+            Set.of("1", "2"),
+            NOW,
+            null));
   }
 
   @Test
@@ -93,7 +100,9 @@ class VoteServiceTests {
   @Test
   void rejectsVotesForAnotherTenantsInteraction() {
     UUID other = UUID.randomUUID();
-    votes.on(new InteractionOpened(other, UUID.randomUUID(), InteractionKind.POLL, Set.of("1")));
+    votes.on(
+        new InteractionOpened(
+            other, SESSION, UUID.randomUUID(), InteractionKind.POLL, Set.of("1"), NOW, null));
 
     assertThatThrownBy(() -> votes.cast(other, UUID.randomUUID(), participant, "1"))
         .isInstanceOf(InteractionNotOpenException.class);
@@ -105,7 +114,13 @@ class VoteServiceTests {
     VoteService failingOnce = service(new FailingOnceVoteLog(stored));
     failingOnce.on(
         new InteractionOpened(
-            INTERACTION, TenantContext.DEFAULT_TENANT_ID, InteractionKind.POLL, Set.of("1")));
+            INTERACTION,
+            SESSION,
+            TenantContext.DEFAULT_TENANT_ID,
+            InteractionKind.POLL,
+            Set.of("1"),
+            NOW,
+            null));
     UUID voteId = UUID.randomUUID();
 
     assertThatThrownBy(() -> failingOnce.cast(INTERACTION, voteId, participant, "1"))
@@ -148,9 +163,12 @@ class VoteServiceTests {
     votes.on(
         new InteractionOpened(
             other,
+            SESSION,
             TenantContext.DEFAULT_TENANT_ID,
             new InteractionKind("acme.bingo"),
-            Set.of("1")));
+            Set.of("1"),
+            NOW,
+            null));
 
     assertThatThrownBy(() -> votes.cast(other, UUID.randomUUID(), participant, "1"))
         .isInstanceOf(InteractionNotOpenException.class);

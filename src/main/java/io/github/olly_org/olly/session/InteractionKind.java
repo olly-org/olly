@@ -7,6 +7,7 @@ public record InteractionKind(String id) {
   private static final int MAX_LENGTH = 64;
 
   public static final InteractionKind POLL = new InteractionKind("poll");
+  public static final InteractionKind QUIZ = new InteractionKind("quiz");
 
   public InteractionKind {
     if (id == null || id.length() > MAX_LENGTH || !FORMAT.matcher(id).matches()) {

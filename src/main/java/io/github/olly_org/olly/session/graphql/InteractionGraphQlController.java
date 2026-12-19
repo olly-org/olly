@@ -68,7 +68,7 @@ class InteractionGraphQlController {
 
   @SchemaMapping(typeName = "Interaction")
   Object definition(Interaction interaction) {
-    return json.readValue(interaction.getDefinition(), Object.class);
+    return json.readValue(interactions.publicDefinitionJson(interaction), Object.class);
   }
 
   @MutationMapping

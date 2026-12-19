@@ -44,7 +44,15 @@ class LiveTallyTests {
     PubSub pubSub = new RecordingPubSub(TallySnapshot.channel(INTERACTION), published);
     tally = new LiveTally(log, TestRecipes.builtIn(), view, pubSub, json, meters);
     tally.start();
-    tally.on(new InteractionOpened(INTERACTION, UUID.randomUUID(), InteractionKind.POLL, CHOICES));
+    tally.on(
+        new InteractionOpened(
+            INTERACTION,
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            InteractionKind.POLL,
+            CHOICES,
+            Instant.parse("2026-12-10T11:59:00Z"),
+            null));
   }
 
   @AfterEach

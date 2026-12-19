@@ -50,30 +50,34 @@ class InteractionController {
         interactions.create(sessionId, new InteractionKind(request.kind()), request.definition());
     URI location =
         uri.path("/api/v1/interactions/{id}").buildAndExpand(interaction.getId()).toUri();
-    return ResponseEntity.created(location).body(InteractionResponse.from(interaction));
+    return ResponseEntity.created(location).body(toResponse(interaction));
   }
 
   @GetMapping(path = "/sessions/{sessionId}/interactions", version = "1")
   List<InteractionResponse> list(@PathVariable UUID sessionId) {
-    return interactions.listForSession(sessionId).stream().map(InteractionResponse::from).toList();
+    return interactions.listForSession(sessionId).stream().map(this::toResponse).toList();
   }
 
   @GetMapping(path = "/interactions/{id}", version = "1")
   InteractionResponse get(@PathVariable UUID id) {
     return interactions
         .find(id)
-        .map(InteractionResponse::from)
+        .map(this::toResponse)
         .orElseThrow(() -> new InteractionNotFoundException(id));
   }
 
   @PostMapping(path = "/interactions/{id}/open", version = "1")
   InteractionResponse open(@PathVariable UUID id) {
-    return InteractionResponse.from(interactions.open(id));
+    return toResponse(interactions.open(id));
   }
 
   @PostMapping(path = "/interactions/{id}/close", version = "1")
   InteractionResponse close(@PathVariable UUID id) {
-    return InteractionResponse.from(interactions.close(id));
+    return toResponse(interactions.close(id));
+  }
+
+  private InteractionResponse toResponse(Interaction interaction) {
+    return InteractionResponse.from(interaction, interactions.publicDefinitionJson(interaction));
   }
 
   @GetMapping(path = "/interaction-kinds", version = "1")

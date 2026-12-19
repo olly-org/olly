@@ -15,13 +15,13 @@ record InteractionResponse(
     Instant openedAt,
     Instant closedAt) {
 
-  static InteractionResponse from(Interaction interaction) {
+  static InteractionResponse from(Interaction interaction, String publicDefinition) {
     return new InteractionResponse(
         interaction.getId(),
         interaction.getSessionId(),
         interaction.getKind().id(),
         interaction.getState(),
-        interaction.getDefinition(),
+        publicDefinition,
         interaction.getCreatedAt(),
         interaction.getOpenedAt(),
         interaction.getClosedAt());

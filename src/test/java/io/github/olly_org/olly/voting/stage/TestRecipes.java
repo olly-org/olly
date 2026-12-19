@@ -7,6 +7,7 @@ public final class TestRecipes {
   private TestRecipes() {}
 
   public static Recipes builtIn() {
-    return new Recipes(List.of(new RecipeConfiguration().pollRecipe()));
+    RecipeConfiguration config = new RecipeConfiguration();
+    return new Recipes(List.of(config.pollRecipe(), config.quizRecipe()));
   }
 }

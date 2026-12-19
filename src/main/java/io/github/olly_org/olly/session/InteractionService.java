@@ -80,16 +80,38 @@ public class InteractionService {
     return result;
   }
 
+  /** Returns the interaction's definition with kind-specific redactions applied for its state. */
+  public JsonNode publicDefinition(Interaction interaction) {
+    JsonNode parsed = json.readTree(interaction.getDefinition());
+    return types
+        .find(interaction.getKind())
+        .map(type -> type.publicDefinition(parsed, interaction.getState()))
+        .orElse(parsed);
+  }
+
+  /** Returns the public definition as JSON text. */
+  public String publicDefinitionJson(Interaction interaction) {
+    return json.writeValueAsString(publicDefinition(interaction));
+  }
+
   @Transactional
   public Interaction open(UUID id) {
     Interaction interaction = require(id);
     requireOpenSession(interaction.getSessionId());
     interaction.open(clock.instant());
     Interaction saved = interactions.save(interaction);
-    Set<String> choices =
-        types.require(saved.getKind()).choices(json.readTree(saved.getDefinition()));
+    InteractionType type = types.require(saved.getKind());
+    JsonNode definition = json.readTree(saved.getDefinition());
+    Set<String> choices = type.choices(definition);
     events.publishEvent(
-        new InteractionOpened(saved.getId(), saved.getTenantId(), saved.getKind(), choices));
+        new InteractionOpened(
+            saved.getId(),
+            saved.getSessionId(),
+            saved.getTenantId(),
+            saved.getKind(),
+            choices,
+            saved.getOpenedAt(),
+            type.correctChoice(definition).orElse(null)));
     return saved;
   }
 
