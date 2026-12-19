@@ -7,6 +7,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
 import io.github.olly_org.olly.room.RoomGame;
 import io.github.olly_org.olly.room.TestCounterRoomGame;
 import io.github.olly_org.olly.session.SessionKind;
+import io.github.olly_org.olly.session.SessionType;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -48,7 +49,7 @@ class RoomApiTests {
   @Test
   @SuppressWarnings("unchecked")
   void opensJoinsResumesAndSendsInputsWithRestAndGraphQlParity() {
-    Map<String, Object> session = createSession("prompt");
+    Map<String, Object> session = createSession("acme.counter");
     String sessionId = (String) session.get("id");
     String joinCode = (String) session.get("joinCode");
 
@@ -202,7 +203,7 @@ class RoomApiTests {
             .toEntity(JSON);
     assertThat(unsupported.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
 
-    Map<String, Object> promptSession = createSession("prompt");
+    Map<String, Object> promptSession = createSession("acme.counter");
     Map<String, Object> opened =
         http.post()
             .uri("/api/v1/sessions/{id}/room", promptSession.get("id"))
@@ -285,9 +286,26 @@ class RoomApiTests {
 
   @TestConfiguration
   static class TestGameConfiguration {
+    static final SessionKind COUNTER = new SessionKind("acme.counter");
+
     @Bean
-    RoomGame<?> testPromptRoomGame() {
-      return new TestCounterRoomGame(SessionKind.PROMPT);
+    SessionType testCounterSessionType() {
+      return new SessionType() {
+        @Override
+        public SessionKind kind() {
+          return COUNTER;
+        }
+
+        @Override
+        public String displayName() {
+          return "Counter";
+        }
+      };
+    }
+
+    @Bean
+    RoomGame<?> testCounterRoomGame() {
+      return new TestCounterRoomGame(COUNTER);
     }
   }
 }

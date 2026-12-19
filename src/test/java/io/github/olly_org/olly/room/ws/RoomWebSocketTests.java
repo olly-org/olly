@@ -6,6 +6,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
 import io.github.olly_org.olly.room.RoomGame;
 import io.github.olly_org.olly.room.TestCounterRoomGame;
 import io.github.olly_org.olly.session.SessionKind;
+import io.github.olly_org.olly.session.SessionType;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
@@ -189,7 +190,7 @@ class RoomWebSocketTests {
     return http.post()
         .uri("/api/v1/sessions")
         .contentType(APPLICATION_JSON)
-        .body(Map.of("kind", "prompt"))
+        .body(Map.of("kind", "acme.counter"))
         .retrieve()
         .body(JSON);
   }
@@ -299,9 +300,26 @@ class RoomWebSocketTests {
 
   @TestConfiguration
   static class TestGameConfiguration {
+    static final SessionKind COUNTER = new SessionKind("acme.counter");
+
     @Bean
-    RoomGame<?> testPromptRoomGame() {
-      return new TestCounterRoomGame(SessionKind.PROMPT);
+    SessionType testCounterSessionType() {
+      return new SessionType() {
+        @Override
+        public SessionKind kind() {
+          return COUNTER;
+        }
+
+        @Override
+        public String displayName() {
+          return "Counter";
+        }
+      };
+    }
+
+    @Bean
+    RoomGame<?> testCounterRoomGame() {
+      return new TestCounterRoomGame(COUNTER);
     }
   }
 }
