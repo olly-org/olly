@@ -7,26 +7,42 @@
   <link rel="stylesheet" href="olly.css">
 </head>
 <body>
+  <nav class="nav">
+    <strong>Polls &amp; Quizzes</strong>
+    <a href="room-host.html">Prompt room</a>
+  </nav>
   <h1>Olly host</h1>
 
   <section id="start">
-    <p>Start a session, then ask your audience to join on their phones.</p>
-    <button id="start-session">Start a session</button>
+    <p>Start a poll or quiz session, then ask your audience to join on their phones.</p>
+    <div class="row">
+      <button id="start-session">Start a poll session</button>
+      <button id="start-quiz" class="secondary">Start a quiz session</button>
+    </div>
   </section>
 
   <section id="session" hidden>
-    <p>Join at <a id="join-link"></a> with code</p>
-    <p class="join-code" id="join-code"></p>
+    <div class="join-panel">
+      <div>
+        <p>Join at <a id="join-link"></a> with code</p>
+        <p class="join-code" id="join-code"></p>
+      </div>
+      <div class="qr-box" id="qr"></div>
+    </div>
     <p class="status" id="localhost-hint" hidden>Phones can't reach localhost: open this page by your computer's network address instead.</p>
   </section>
 
   <form id="poll-form" hidden>
-    <h2>New poll</h2>
+    <h2 id="form-heading">New poll</h2>
     <label for="question">Question</label>
     <input id="question" required maxlength="500">
     <label for="options">Options, one per line (2 to 20)</label>
     <textarea id="options" rows="4" required></textarea>
-    <div class="row"><button type="submit">Create poll</button></div>
+    <div id="correct-row" hidden>
+      <label for="correct-option">Correct option number (1 for first line, 2 for second, …)</label>
+      <input id="correct-option" type="number" min="1" max="20" value="1">
+    </div>
+    <div class="row"><button id="create-btn" type="submit">Create poll</button></div>
   </form>
 
   <section id="poll" hidden>
@@ -36,13 +52,20 @@
     <div class="row">
       <button id="open">Open voting</button>
       <button id="close" hidden>Close voting</button>
-      <button id="new-poll" class="secondary" hidden>New poll</button>
+      <button id="new-poll" class="secondary" hidden>New question</button>
     </div>
+  </section>
+
+  <section id="leaderboard-section" hidden>
+    <h2>Leaderboard</h2>
+    <ol class="leaderboard" id="leaderboard"></ol>
   </section>
 
   <p class="status" id="status" role="status" aria-live="polite"></p>
 
   <script type="module">
+    import { renderQrSvg } from "./qr.js";
+
     const $ = (id) => document.getElementById(id);
     let session;
     let poll;
@@ -77,25 +100,38 @@
       }
     }
 
-    $("start-session").onclick = () => run(async () => {
-      session = await api("POST", "/sessions", { kind: "poll" });
+    async function startSession(kind) {
+      session = await api("POST", "/sessions", { kind });
       const link = new URL("play.html?code=" + session.joinCode, location.href).href;
       $("join-link").href = link;
       $("join-link").textContent = new URL("play.html", location.href).href;
       $("join-code").textContent = session.joinCode;
+      $("qr").replaceChildren(renderQrSvg(link, 160));
       $("localhost-hint").hidden = !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+      const isQuiz = kind === "quiz";
+      $("form-heading").textContent = isQuiz ? "New quiz question" : "New poll";
+      $("create-btn").textContent = isQuiz ? "Create quiz question" : "Create poll";
+      $("correct-row").hidden = !isQuiz;
       $("start").hidden = true;
       $("session").hidden = false;
       $("poll-form").hidden = false;
-    });
+    }
+
+    $("start-session").onclick = () => run(() => startSession("poll"));
+    $("start-quiz").onclick = () => run(() => startSession("quiz"));
 
     $("poll-form").onsubmit = (event) => {
       event.preventDefault();
       run(async () => {
         const options = $("options").value.split("\n").map((o) => o.trim()).filter(Boolean);
+        const isQuiz = session.kind === "quiz";
+        const definition = { question: $("question").value.trim(), options };
+        if (isQuiz) {
+          definition.correctOption = String($("correct-option").value).trim();
+        }
         poll = await api("POST", `/sessions/${session.id}/interactions`, {
-          kind: "poll",
-          definition: { question: $("question").value.trim(), options },
+          kind: session.kind,
+          definition,
         });
         $("poll-form").hidden = true;
         $("poll").hidden = false;
@@ -122,8 +158,25 @@
       stream?.close();
       drawBars(result.counts, result.winners);
       show(winnerText(result.winners));
+      if (session.kind === "quiz") {
+        await refreshLeaderboard();
+      }
       $("new-poll").hidden = false;
     });
+
+    async function refreshLeaderboard() {
+      const board = await api("GET", `/sessions/${session.id}/leaderboard`);
+      $("leaderboard-section").hidden = board.length === 0;
+      $("leaderboard").replaceChildren(...board.map((entry) => {
+        const li = document.createElement("li");
+        const left = document.createElement("span");
+        left.textContent = `#${entry.rank} ${entry.participantId.slice(0, 8)}`;
+        const right = document.createElement("strong");
+        right.textContent = `${entry.score} pts`;
+        li.append(left, right);
+        return li;
+      }));
+    }
 
     $("new-poll").onclick = () => {
       $("poll").hidden = true;
