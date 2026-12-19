@@ -17,13 +17,21 @@ curl -i -X POST localhost:8080/api/v1/sessions -H 'Content-Type: application/jso
 The REST API is documented at `/swagger-ui.html` and the GraphQL endpoint is `/graphql`.
 Available session kinds are listed at `/api/v1/session-kinds` and by the `sessionKinds` GraphQL query.
 
-## Run a live poll
+## Run a live poll or quiz
 
 1. Start Olly with `./gradlew bootRun`.
-2. On your computer, open `http://<your-ip>:8080/host.html`, using its address on your network (on macOS, `ipconfig getifaddr en0`), so phones can reach the join link.
-3. Start a session and create a poll.
-4. On each phone, open `http://<your-ip>:8080/play.html` and enter the join code.
-5. Open voting, watch the bars move, then close voting to see the result.
+2. On your computer, open `http://<your-ip>:8080/host.html`, using its address on your network (on macOS, `ipconfig getifaddr en0`), so phones can reach the join link or scan the QR code.
+3. Start a poll or quiz session and create a question.
+4. On each phone, scan the QR code or open `http://<your-ip>:8080/play.html` and enter the join code.
+5. Open voting, watch the bars move, then close voting to see the result and quiz leaderboard.
+
+## Run a prompt room
+
+1. Start Olly with `./gradlew bootRun`.
+2. On your computer, open `http://<your-ip>:8080/room-host.html` and start a prompt room.
+3. Have at least two friends scan the QR code or open `http://<your-ip>:8080/room-play.html`, enter the join code and choose a display name.
+4. Start a round with a prompt. Players submit answers on their phones, vote on anonymized answers (never their own), and see the authors, winners and leaderboard revealed over WebSocket (`/ws/rooms/{roomId}`).
+5. Reloading a phone reconnects automatically using the saved resume token.
 
 ## Configuration
 
@@ -39,6 +47,7 @@ Set these as properties (`olly.*`) or as environment variables.
 | `olly.pubsub.type` | `OLLY_PUBSUB_TYPE` | `in-memory` | `in-memory`, `redis` |
 | `olly.event-log.type` | `OLLY_EVENTLOG_TYPE` | `in-memory` | `in-memory`, `kafka` |
 | `olly.voting.close-grace` | `OLLY_VOTING_CLOSEGRACE` | `2s` | how long after a close to wait for votes still on their way |
+| `olly.room.blocked-words` | `OLLY_ROOM_BLOCKEDWORDS` | *(empty)* | extra comma-separated words rejected by prompt room moderation |
 
 
 ### Modes

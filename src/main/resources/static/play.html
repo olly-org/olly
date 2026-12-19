@@ -7,6 +7,10 @@
   <link rel="stylesheet" href="olly.css">
 </head>
 <body>
+  <nav class="nav">
+    <strong>Polls &amp; Quizzes</strong>
+    <a href="room-play.html">Prompt room</a>
+  </nav>
   <h1>Olly</h1>
 
   <form id="join">
@@ -62,7 +66,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query: `query($code: String!) {
-            sessionByJoinCode(code: $code) { id state interactions { id state definition } }
+            sessionByJoinCode(code: $code) { id kind state interactions { id state definition } }
           }`,
           variables: { code },
         }),
@@ -79,6 +83,10 @@
         const session = await findSession(code);
         if (!session || session.state !== "OPEN") {
           show("No live session has that code.", true);
+          return;
+        }
+        if (session.kind === "prompt") {
+          location.href = `room-play.html?code=${encodeURIComponent(code)}`;
           return;
         }
         sessionId = session.id;

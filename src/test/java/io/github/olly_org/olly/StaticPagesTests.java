@@ -17,7 +17,12 @@ class StaticPagesTests {
   int port;
 
   @ParameterizedTest
-  @CsvSource({"/host.html, Olly host", "/play.html, Olly"})
+  @CsvSource({
+    "/host.html, Olly host",
+    "/play.html, Olly",
+    "/room-host.html, Olly prompt host",
+    "/room-play.html, Olly prompt"
+  })
   void servesThePages(String path, String title) {
     ResponseEntity<String> page =
         RestClient.create("http://localhost:" + port)
@@ -29,5 +34,18 @@ class StaticPagesTests {
     assertThat(page.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(page.getHeaders().getContentType().isCompatibleWith(MediaType.TEXT_HTML)).isTrue();
     assertThat(page.getBody()).contains("<title>" + title + "</title>");
+  }
+
+  @org.junit.jupiter.api.Test
+  void servesQrModule() {
+    ResponseEntity<String> script =
+        RestClient.create("http://localhost:" + port)
+            .get()
+            .uri("/qr.js")
+            .retrieve()
+            .toEntity(String.class);
+
+    assertThat(script.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(script.getBody()).contains("export function renderQrSvg");
   }
 }

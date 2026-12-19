@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Olly prompt</title>
+  <link rel="stylesheet" href="olly.css">
+</head>
+<body>
+  <nav class="nav">
+    <a href="play.html">Polls &amp; Quizzes</a>
+    <strong>Prompt room</strong>
+  </nav>
+  <h1>Olly prompt</h1>
+
+  <form id="join-form">
+    <label for="code">Join code</label>
+    <input id="code" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <label for="display-name">Your name</label>
+    <input id="display-name" required maxlength="40" autocomplete="nickname">
+    <div class="row"><button type="submit">Join room</button></div>
+  </form>
+
+  <section id="room-section" hidden>
+    <p class="countdown" id="countdown" hidden></p>
+
+    <div id="lobby-view" hidden>
+      <p>You're in as <strong id="player-name"></strong>. Waiting for the host to start a round.</p>
+      <div class="roster" id="roster"></div>
+    </div>
+
+    <form id="submit-form" hidden>
+      <p class="question" id="submit-prompt"></p>
+      <label for="answer-input">Your answer</label>
+      <textarea id="answer-input" rows="3" required maxlength="200"></textarea>
+      <div class="row"><button id="submit-btn" type="submit">Submit answer</button></div>
+    </form>
+
+    <div id="voting-view" hidden>
+      <p class="question" id="vote-prompt"></p>
+      <p>Tap your favourite answer (you can't vote for your own).</p>
+      <div class="choices" id="vote-choices"></div>
+    </div>
+
+    <div id="reveal-view" hidden>
+      <p class="question" id="reveal-prompt"></p>
+      <div id="reveal-results"></div>
+      <h2>Leaderboard</h2>
+      <ol class="leaderboard" id="leaderboard"></ol>
+    </div>
+
+    <div class="row">
+      <button id="leave-btn" type="button" class="secondary">Leave room</button>
+    </div>
+  </section>
+
+  <p class="status" id="status" role="status" aria-live="polite"></p>
+
+  <script type="module">
+    const $ = (id) => document.getElementById(id);
+    const STORAGE_KEY = "olly.prompt.player";
+    let seat;
+    let socket;
+    let reconnectTimer;
+    let countdownTimer;
+
+    function show(message, isError = false) {
+      $("status").textContent = message;
+      $("status").classList.toggle("error", isError);
+    }
+
+    function uuid() {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+
+    async function api(method, path, body) {
+      const response = await fetch("/api/v1" + path, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        const error = new Error(data?.detail ?? data?.title ?? response.statusText);
+        error.status = response.status;
+        throw error;
+      }
+      return data;
+    }
+
+    function sendInput(kind, payload = {}) {
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        show("Reconnecting…", true);
+        return;
+      }
+      socket.send(JSON.stringify({ type: "input", inputId: uuid(), kind, payload }));
+    }
+
+    function enterRoom(initialView) {
+      $("join-form").hidden = true;
+      $("room-section").hidden = false;
+      $("player-name").textContent = seat.displayName;
+      render(initialView);
+      connectWs();
+    }
+
+    function connectWs() {
+      clearTimeout(reconnectTimer);
+      const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(`${scheme}//${location.host}/ws/rooms/${seat.roomId}`);
+      socket.onopen = () => {
+        socket.send(JSON.stringify({ type: "hello", token: seat.resumeToken }));
+      };
+      socket.onmessage = (event) => {
+        const frame = JSON.parse(event.data);
+        if (frame.type === "view") {
+          render(frame.view);
+        } else if (frame.type === "error") {
+          show(frame.message, true);
+        } else if (frame.type === "reconnect") {
+          show("Reconnecting…");
+        }
+      };
+      socket.onclose = (event) => {
+        if (!seat || event.code === 4401 || event.code === 4404) {
+          return;
+        }
+        reconnectTimer = setTimeout(connectWs, 1500);
+      };
+    }
+
+    function render(view) {
+      updateCountdown(view.deadline);
+      $("lobby-view").hidden = view.phase !== "LOBBY";
+      $("submit-form").hidden = view.phase !== "SUBMITTING";
+      $("voting-view").hidden = view.phase !== "VOTING";
+      $("reveal-view").hidden = !(view.phase === "REVEAL" || view.phase === "FINISHED");
+
+      if (view.phase === "LOBBY") {
+        $("roster").replaceChildren(...(view.players ?? []).map((p) => {
+          const pill = document.createElement("span");
+          pill.className = "pill";
+          pill.textContent = p.displayName;
+          return pill;
+        }));
+      } else if (view.phase === "SUBMITTING") {
+        $("submit-prompt").textContent = view.prompt;
+        if (view.yourSubmission) {
+          if (!$("answer-input").value) $("answer-input").value = view.yourSubmission.text;
+          $("submit-btn").textContent = "Update answer";
+          show(view.yourSubmission.hidden
+            ? "Your submission was hidden by the host."
+            : "Answer saved. You can update it until everyone submits.");
+        } else {
+          $("submit-btn").textContent = "Submit answer";
+          show("");
+        }
+      } else if (view.phase === "VOTING") {
+        $("answer-input").value = "";
+        $("vote-prompt").textContent = view.prompt;
+        $("vote-choices").replaceChildren(...(view.submissions ?? []).map((sub) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = sub.isOwn ? `${sub.text} (yours)` : sub.text;
+          btn.disabled = Boolean(sub.isOwn);
+          btn.setAttribute("aria-pressed", String(view.yourVote === sub.id));
+          btn.onclick = () => sendInput("vote", { submissionId: sub.id });
+          return btn;
+        }));
+        show(view.yourVote ? "Vote recorded. You can change it until voting closes." : "");
+      } else {
+        $("reveal-prompt").textContent = view.phase === "FINISHED"
+          ? "Game over! Final standings"
+          : `Round ${view.round} results`;
+        $("reveal-results").replaceChildren(...(view.submissions ?? []).map((sub) => {
+          const card = document.createElement("div");
+          card.className = "card" + (sub.winner ? " winner" : "");
+          const row = document.createElement("div");
+          row.className = "card-row";
+          const text = document.createElement("strong");
+          text.textContent = sub.text;
+          const meta = document.createElement("span");
+          const votes = sub.votes === 1 ? "1 vote" : `${sub.votes} votes`;
+          meta.textContent = `${sub.authorName} · ${votes} (+${sub.pointsAwarded})`;
+          row.append(text, meta);
+          card.append(row);
+          return card;
+        }));
+        $("leaderboard").replaceChildren(...(view.players ?? []).map((p) => {
+          const li = document.createElement("li");
+          if (p.id === seat.participantId) li.className = "self";
+          const left = document.createElement("span");
+          left.textContent = `#${p.rank} ${p.displayName}`;
+          const right = document.createElement("strong");
+          right.textContent = `${p.score} pts`;
+          li.append(left, right);
+          return li;
+        }));
+        show(view.phase === "FINISHED" ? "Thanks for playing!" : "Waiting for the next round…");
+      }
+    }
+
+    function updateCountdown(deadline) {
+      clearInterval(countdownTimer);
+      if (!deadline) {
+        $("countdown").hidden = true;
+        return;
+      }
+      const target = Date.parse(deadline);
+      const tick = () => {
+        const remaining = Math.max(0, Math.ceil((target - Date.now()) / 1000));
+        $("countdown").hidden = false;
+        $("countdown").textContent = remaining > 0 ? `${remaining}s left` : "Time's up…";
+      };
+      tick();
+      countdownTimer = setInterval(tick, 250);
+    }
+
+    $("join-form").onsubmit = async (event) => {
+      event.preventDefault();
+      show("");
+      const code = $("code").value.trim().toUpperCase();
+      const displayName = $("display-name").value.trim();
+      try {
+        const joined = await api("POST", "/rooms/join", { joinCode: code, displayName });
+        seat = {
+          roomId: joined.roomId,
+          joinCode: code,
+          participantId: joined.participantId,
+          displayName: joined.displayName,
+          resumeToken: joined.resumeToken,
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(seat));
+        enterRoom(joined.view);
+      } catch (error) {
+        show(error.message, true);
+      }
+    };
+
+    $("submit-form").onsubmit = (event) => {
+      event.preventDefault();
+      sendInput("submit", { text: $("answer-input").value.trim() });
+    };
+
+    $("leave-btn").onclick = () => {
+      localStorage.removeItem(STORAGE_KEY);
+      seat = null;
+      socket?.close();
+      location.reload();
+    };
+
+    const urlCode = new URLSearchParams(location.search).get("code")?.trim().toUpperCase();
+    if (urlCode) $("code").value = urlCode;
+
+    // Auto-resume saved seat across reloads when returning to the same room.
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      try {
+        const candidate = JSON.parse(saved);
+        if (!urlCode || candidate.joinCode === urlCode) {
+          const resumed = await api("POST", `/rooms/${candidate.roomId}/resume`, {
+            token: candidate.resumeToken,
+          });
+          seat = candidate;
+          enterRoom(resumed.view);
+        }
+      } catch {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    }
+  </script>
+</body>
+</html>
