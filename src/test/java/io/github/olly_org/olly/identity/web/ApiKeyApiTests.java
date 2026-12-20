@@ -3,6 +3,7 @@ package io.github.olly_org.olly.identity.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 
+import io.github.olly_org.olly.identity.TenantContext;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -119,6 +121,39 @@ class ApiKeyApiTests {
                     Map.of("id", unknown)),
                 "apiKey"))
         .isNull();
+  }
+
+  @Test
+  void invalidCredentialDoesNotFallBackToAnonymousAndSpoofedTenantHeaderIsIgnored() {
+    ResponseEntity<Map<String, Object>> badBearer =
+        http.get()
+            .uri("/api/v1/auth/me")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer olly_live_00000000_invalid")
+            .retrieve()
+            .toEntity(JSON);
+    assertThat(badBearer.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    assertThat(badBearer.getHeaders().getContentType())
+        .isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+    assertThat(badBearer.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE)).isEqualTo("Bearer");
+
+    ResponseEntity<Map<String, Object>> badScheme =
+        http.get()
+            .uri("/api/v1/auth/me")
+            .header(HttpHeaders.AUTHORIZATION, "Basic dXNlcjpwYXNz")
+            .retrieve()
+            .toEntity(JSON);
+    assertThat(badScheme.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+    ResponseEntity<Map<String, Object>> anonymousWithSpoofedHeader =
+        http.get()
+            .uri("/api/v1/auth/me")
+            .header("X-Tenant-Id", UUID.randomUUID().toString())
+            .retrieve()
+            .toEntity(JSON);
+    assertThat(anonymousWithSpoofedHeader.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(anonymousWithSpoofedHeader.getBody())
+        .containsEntry("method", "anonymous")
+        .containsEntry("tenantId", TenantContext.DEFAULT_TENANT_ID.toString());
   }
 
   private Map<String, Object> graphQl(Map<String, Object> request) {

@@ -21,9 +21,11 @@ public record OllyProperties(
     @DefaultValue PubSubSettings pubsub,
     @DefaultValue EventLogSettings eventLog,
     @DefaultValue VotingSettings voting,
-    @DefaultValue RoomSettings room) {
+    @DefaultValue RoomSettings room,
+    @DefaultValue AuthSettings auth) {
 
   public OllyProperties {
+    auth = auth == null ? AuthSettings.defaults() : auth;
     switch (mode) {
       case STANDALONE -> {
         if (!node.runsAllRoles()) {
@@ -123,6 +125,88 @@ public record OllyProperties(
   public record RoomSettings(@DefaultValue({}) List<String> blockedWords) {
     public RoomSettings {
       blockedWords = blockedWords == null ? List.of() : List.copyOf(blockedWords);
+    }
+  }
+
+  /**
+   * Authentication and origin settings. Auth methods are independently switchable and can be
+   * enabled side by side.
+   *
+   * @param anonymous Allow unauthenticated API access scoped to the built-in default tenant.
+   * @param apiKey Allow tenant-scoped API keys via {@code Authorization: Bearer} or {@code
+   *     X-Api-Key}.
+   * @param participantJwt Allow short-lived signed participant JWTs minted by Olly.
+   * @param externalJwt Allow externally signed HS256 JWTs carrying a tenant claim.
+   * @param allowedOrigins Allowed CORS and WebSocket origins; empty disables cross-origin access.
+   */
+  public record AuthSettings(
+      @DefaultValue AnonymousSettings anonymous,
+      @DefaultValue ApiKeyAuthSettings apiKey,
+      @DefaultValue ParticipantJwtSettings participantJwt,
+      @DefaultValue ExternalJwtSettings externalJwt,
+      @DefaultValue({}) List<String> allowedOrigins) {
+
+    public AuthSettings {
+      anonymous = anonymous == null ? new AnonymousSettings(true) : anonymous;
+      apiKey = apiKey == null ? new ApiKeyAuthSettings(true) : apiKey;
+      participantJwt =
+          participantJwt == null
+              ? new ParticipantJwtSettings(true, "", Duration.ofHours(2))
+              : participantJwt;
+      externalJwt =
+          externalJwt == null ? new ExternalJwtSettings(false, "", "", "tenant_id") : externalJwt;
+      allowedOrigins = allowedOrigins == null ? List.of() : List.copyOf(allowedOrigins);
+    }
+
+    public static AuthSettings defaults() {
+      return new AuthSettings(null, null, null, null, List.of());
+    }
+
+    public record AnonymousSettings(@DefaultValue("true") boolean enabled) {}
+
+    public record ApiKeyAuthSettings(@DefaultValue("true") boolean enabled) {}
+
+    public record ParticipantJwtSettings(
+        @DefaultValue("true") boolean enabled,
+        @DefaultValue("") String secret,
+        @DefaultValue("PT2H") Duration ttl) {
+      public ParticipantJwtSettings {
+        secret = secret == null ? "" : secret;
+        if (ttl == null || ttl.isNegative() || ttl.isZero()) {
+          throw new IllegalArgumentException("olly.auth.participant-jwt.ttl must be positive.");
+        }
+        if (enabled && !secret.isBlank() && secret.length() < 32) {
+          throw new IllegalArgumentException(
+              "olly.auth.participant-jwt.secret must be at least 32 characters.");
+        }
+      }
+    }
+
+    public record ExternalJwtSettings(
+        @DefaultValue("false") boolean enabled,
+        @DefaultValue("") String issuer,
+        @DefaultValue("") String hmacSecret,
+        @DefaultValue("tenant_id") String tenantClaim) {
+      public ExternalJwtSettings {
+        issuer = issuer == null ? "" : issuer.strip();
+        hmacSecret = hmacSecret == null ? "" : hmacSecret;
+        tenantClaim = tenantClaim == null ? "" : tenantClaim.strip();
+        if (enabled) {
+          if (issuer.isBlank()) {
+            throw new IllegalArgumentException(
+                "olly.auth.external-jwt.issuer must be set when external JWT auth is enabled.");
+          }
+          if (hmacSecret.length() < 32) {
+            throw new IllegalArgumentException(
+                "olly.auth.external-jwt.hmac-secret must be at least 32 characters when"
+                    + " external JWT auth is enabled.");
+          }
+          if (tenantClaim.isBlank()) {
+            throw new IllegalArgumentException(
+                "olly.auth.external-jwt.tenant-claim must not be blank.");
+          }
+        }
+      }
     }
   }
 }
