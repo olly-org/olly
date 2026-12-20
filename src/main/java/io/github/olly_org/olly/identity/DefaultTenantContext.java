@@ -7,6 +7,6 @@ import org.springframework.stereotype.Component;
 class DefaultTenantContext implements TenantContext {
   @Override
   public UUID currentTenantId() {
-    return DEFAULT_TENANT_ID;
+    return TenantScope.currentOrDefault();
   }
 }
