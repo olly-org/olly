@@ -29,7 +29,60 @@ class OllyPropertiesTests {
       assertThat(properties.pubsub().type()).isEqualTo(PubSubSettings.Type.IN_MEMORY);
       assertThat(properties.eventLog().type()).isEqualTo(EventLogSettings.Type.IN_MEMORY);
       assertThat(properties.voting().closeGrace()).isEqualTo(Duration.ofSeconds(2));
+      assertThat(properties.auth().anonymous().enabled()).isTrue();
+      assertThat(properties.auth().apiKey().enabled()).isTrue();
+      assertThat(properties.auth().participantJwt().enabled()).isTrue();
+      assertThat(properties.auth().participantJwt().ttl()).isEqualTo(Duration.ofHours(2));
+      assertThat(properties.auth().externalJwt().enabled()).isFalse();
+      assertThat(properties.auth().externalJwt().tenantClaim()).isEqualTo("tenant_id");
+      assertThat(properties.auth().allowedOrigins()).isEmpty();
     });
+  }
+
+  @Test
+  void rejectsInvalidAuthSettings() {
+    runner
+        .withPropertyValues("olly.auth.participant-jwt.ttl=0s")
+        .run(context -> assertFailsMentioning(context, "olly.auth.participant-jwt.ttl"));
+    runner
+        .withPropertyValues("olly.auth.participant-jwt.secret=too-short")
+        .run(context -> assertFailsMentioning(context, "olly.auth.participant-jwt.secret"));
+    runner
+        .withPropertyValues("olly.auth.external-jwt.enabled=true")
+        .run(context -> assertFailsMentioning(context, "olly.auth.external-jwt.issuer"));
+    runner
+        .withPropertyValues(
+            "olly.auth.external-jwt.enabled=true",
+            "olly.auth.external-jwt.issuer=https://idp.example.test",
+            "olly.auth.external-jwt.hmac-secret=short")
+        .run(context -> assertFailsMentioning(context, "olly.auth.external-jwt.hmac-secret"));
+  }
+
+  @Test
+  void bindsAuthSettings() {
+    runner
+        .withPropertyValues(
+            "olly.auth.anonymous.enabled=false",
+            "olly.auth.api-key.enabled=true",
+            "olly.auth.participant-jwt.ttl=30m",
+            "olly.auth.participant-jwt.secret=0123456789abcdef0123456789abcdef",
+            "olly.auth.external-jwt.enabled=true",
+            "olly.auth.external-jwt.issuer=https://idp.example.test",
+            "olly.auth.external-jwt.hmac-secret=fedcba9876543210fedcba9876543210",
+            "olly.auth.external-jwt.tenant-claim=org_id",
+            "olly.auth.allowed-origins=https://a.example.test,https://b.example.test")
+        .run(context -> {
+          OllyProperties properties = context.getBean(OllyProperties.class);
+          assertThat(properties.auth().anonymous().enabled()).isFalse();
+          assertThat(properties.auth().apiKey().enabled()).isTrue();
+          assertThat(properties.auth().participantJwt().ttl()).isEqualTo(Duration.ofMinutes(30));
+          assertThat(properties.auth().externalJwt().enabled()).isTrue();
+          assertThat(properties.auth().externalJwt().issuer())
+              .isEqualTo("https://idp.example.test");
+          assertThat(properties.auth().externalJwt().tenantClaim()).isEqualTo("org_id");
+          assertThat(properties.auth().allowedOrigins())
+              .containsExactly("https://a.example.test", "https://b.example.test");
+        });
   }
 
   @Test
