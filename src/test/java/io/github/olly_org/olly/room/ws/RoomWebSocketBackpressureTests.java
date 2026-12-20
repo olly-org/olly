@@ -9,6 +9,7 @@ import io.github.olly_org.olly.realtime.pubsub.PubSub;
 import io.github.olly_org.olly.room.RoomService;
 import io.github.olly_org.olly.room.RoomViewSnapshot;
 import io.github.olly_org.olly.room.Viewer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -57,7 +58,8 @@ class RoomWebSocketBackpressureTests {
           }
         };
 
-    RoomWebSocketHandler handler = new RoomWebSocketHandler(rooms, noopPubSub, json, 2);
+    SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    RoomWebSocketHandler handler = new RoomWebSocketHandler(rooms, noopPubSub, json, meters, 2);
     handler.start();
 
     CountDownLatch releaseFirstSend = new CountDownLatch(1);
@@ -66,6 +68,7 @@ class RoomWebSocketBackpressureTests {
         new RecordingSession("s1", roomId, firstSendStarted, releaseFirstSend);
 
     handler.afterConnectionEstablished(session);
+    assertThat(meters.get("olly.rooms.ws.connections").gauge().value()).isEqualTo(1.0);
     handler.handleTextMessage(
         session, new TextMessage("{\"type\":\"hello\",\"token\":\"host-tok\"}"));
     assertThat(firstSendStarted.await(5, TimeUnit.SECONDS)).isTrue();
@@ -84,6 +87,16 @@ class RoomWebSocketBackpressureTests {
             assertThat(frame)
                 .contains("\"type\":\"reconnect\"")
                 .contains("\"reason\":\"slow_consumer\""));
+    assertThat(
+            meters
+                .get("olly.rooms.ws.disconnected")
+                .tag("reason", "slow_consumer")
+                .counter()
+                .count())
+        .isEqualTo(1.0);
+    await()
+        .untilAsserted(() ->
+            assertThat(meters.get("olly.rooms.ws.connections").gauge().value()).isEqualTo(0.0));
   }
 
   @Test
@@ -107,7 +120,8 @@ class RoomWebSocketBackpressureTests {
           }
         };
 
-    RoomWebSocketHandler handler = new RoomWebSocketHandler(rooms, noopPubSub, json);
+    SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    RoomWebSocketHandler handler = new RoomWebSocketHandler(rooms, noopPubSub, json, meters);
     handler.start();
     RecordingSession session = new RecordingSession("s2", roomId, null, null);
     handler.afterConnectionEstablished(session);
@@ -123,6 +137,13 @@ class RoomWebSocketBackpressureTests {
     assertThat(session.sent.getLast())
         .contains("\"type\":\"reconnect\"")
         .contains("\"reason\":\"server_shutdown\"");
+    assertThat(
+            meters
+                .get("olly.rooms.ws.disconnected")
+                .tag("reason", "server_shutdown")
+                .counter()
+                .count())
+        .isEqualTo(1.0);
   }
 
   private static final class RecordingSession implements WebSocketSession {

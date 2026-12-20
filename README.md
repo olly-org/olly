@@ -79,15 +79,21 @@ H2 is for trying Olly out.
 For real use, point it at PostgreSQL with `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`.
 
 Votes are held in memory until an interaction closes. An interaction that is open during a restart loses its votes, takes no new ones and gets no result: close it and create a new one.
+Active room snapshots are also held in memory in standalone mode; scores already awarded to a session's leaderboard survive restarts.
 
 ### Metrics
 
-Counters are available at `/actuator/metrics`:
+Counters and gauges are available at `/actuator/metrics`:
 
-| Metric | Counts |
+| Metric | Measures |
 |---|---|
 | `olly.votes.accepted` | votes appended to the vote log |
 | `olly.votes.rejected` | votes refused, tagged `reason` `not_open` or `invalid` |
 | `olly.tally.snapshots` | tally snapshots published |
+| `olly.rooms.opened` | rooms opened by core |
+| `olly.rooms.transitions` | room state transitions persisted, tagged `type` (`open`, `join`, `input`, `tick`) |
+| `olly.rooms.inputs.rejected` | room inputs refused, tagged `reason` (`invalid`, `unauthorized`, `not_found`) |
+| `olly.rooms.ws.connections` | currently open room WebSocket connections |
+| `olly.rooms.ws.disconnected` | room WebSockets closed by the gateway, tagged `reason` |
 
 At startup, Olly logs one line naming its mode, roles, adapters and database.
