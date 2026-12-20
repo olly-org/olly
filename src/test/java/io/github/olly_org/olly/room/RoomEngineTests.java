@@ -15,6 +15,7 @@ import io.github.olly_org.olly.session.SessionKind;
 import io.github.olly_org.olly.session.SessionService;
 import io.github.olly_org.olly.voting.leaderboard.LeaderboardEntry;
 import io.github.olly_org.olly.voting.leaderboard.LeaderboardService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -71,7 +72,17 @@ class RoomEngineTests {
             throw new UnsupportedOperationException();
           }
         };
-    engine = new RoomEngine(router, stateStore, games, leaderboard, pubSub, tracker, json, clock);
+    engine =
+        new RoomEngine(
+            router,
+            stateStore,
+            games,
+            leaderboard,
+            pubSub,
+            tracker,
+            json,
+            clock,
+            new SimpleMeterRegistry());
     engine.start();
     rooms =
         new RoomService(
@@ -184,7 +195,8 @@ class RoomEngineTests {
             },
             new RoomCommandTracker(),
             json,
-            clock);
+            clock,
+            new SimpleMeterRegistry());
     replacement.start();
     try {
       clock.advanceSeconds(5);

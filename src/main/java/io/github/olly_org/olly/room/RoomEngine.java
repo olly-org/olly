@@ -9,8 +9,12 @@ import io.github.olly_org.olly.room.state.RoomSnapshot;
 import io.github.olly_org.olly.room.state.RoomStateStore;
 import io.github.olly_org.olly.session.SessionKind;
 import io.github.olly_org.olly.voting.leaderboard.LeaderboardService;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +43,11 @@ class RoomEngine implements SmartLifecycle {
   private final RoomCommandTracker tracker;
   private final JsonMapper json;
   private final Clock clock;
+  private final Counter roomsOpened;
+  private final Map<RoomCommand.Type, Counter> transitions;
+  private final Counter rejectedInvalid;
+  private final Counter rejectedUnauthorized;
+  private final Counter rejectedNotFound;
   private RoomRouter.Subscription subscription;
 
   RoomEngine(
@@ -49,7 +58,8 @@ class RoomEngine implements SmartLifecycle {
       PubSub pubSub,
       RoomCommandTracker tracker,
       JsonMapper json,
-      Clock clock) {
+      Clock clock,
+      MeterRegistry meters) {
     this.router = router;
     this.stateStore = stateStore;
     this.games = games;
@@ -58,6 +68,27 @@ class RoomEngine implements SmartLifecycle {
     this.tracker = tracker;
     this.json = json;
     this.clock = clock;
+    this.roomsOpened =
+        Counter.builder("olly.rooms.opened").description("Rooms opened").register(meters);
+    this.transitions = new EnumMap<>(RoomCommand.Type.class);
+    for (RoomCommand.Type type : RoomCommand.Type.values()) {
+      this.transitions.put(
+          type,
+          Counter.builder("olly.rooms.transitions")
+              .description("Room state transitions persisted")
+              .tag("type", type.name().toLowerCase())
+              .register(meters));
+    }
+    this.rejectedInvalid = rejectedCounter(meters, "invalid");
+    this.rejectedUnauthorized = rejectedCounter(meters, "unauthorized");
+    this.rejectedNotFound = rejectedCounter(meters, "not_found");
+  }
+
+  private static Counter rejectedCounter(MeterRegistry meters, String reason) {
+    return Counter.builder("olly.rooms.inputs.rejected")
+        .description("Room inputs rejected")
+        .tag("reason", reason)
+        .register(meters);
   }
 
   @Override
@@ -104,10 +135,23 @@ class RoomEngine implements SmartLifecycle {
         tracker.succeed(command.commandId(), outcome);
       }
     } catch (RuntimeException e) {
+      if (command.type() == RoomCommand.Type.INPUT) {
+        recordRejectedInput(e);
+      }
       tracker.fail(command.commandId(), e);
       if (command.type() == RoomCommand.Type.TICK) {
         logger.warn("Tick failed for room {}", roomId, e);
       }
+    }
+  }
+
+  private void recordRejectedInput(RuntimeException error) {
+    if (error instanceof InvalidRoomTokenException) {
+      rejectedUnauthorized.increment();
+    } else if (error instanceof RoomNotFoundException) {
+      rejectedNotFound.increment();
+    } else {
+      rejectedInvalid.increment();
     }
   }
 
@@ -133,6 +177,8 @@ class RoomEngine implements SmartLifecycle {
             transition.nextDeadline(),
             command.timestamp());
     stateStore.save(snapshot);
+    roomsOpened.increment();
+    transitions.get(RoomCommand.Type.OPEN).increment();
     awardPoints(snapshot, transition);
     publishUpdate(snapshot);
     JsonNode view = game.view(transition.state(), Viewer.host());
@@ -155,6 +201,7 @@ class RoomEngine implements SmartLifecycle {
             participant, command.tokenHash(), game.serialize(transition.state()));
     RoomSnapshot next = nextSnapshot(existing, nextEnvelope, transition, command.timestamp());
     stateStore.save(next);
+    transitions.get(RoomCommand.Type.JOIN).increment();
     awardPoints(next, transition);
     publishUpdate(next);
     JsonNode view = game.view(transition.state(), Viewer.player(participant.id()));
@@ -187,6 +234,7 @@ class RoomEngine implements SmartLifecycle {
         envelope.withInput(command.inputId(), game.serialize(transition.state()));
     RoomSnapshot next = nextSnapshot(existing, nextEnvelope, transition, command.timestamp());
     stateStore.save(next);
+    transitions.get(RoomCommand.Type.INPUT).increment();
     awardPoints(next, transition);
     publishUpdate(next);
     JsonNode view = game.view(transition.state(), actor);
@@ -210,6 +258,7 @@ class RoomEngine implements SmartLifecycle {
     RoomEnvelope nextEnvelope = envelope.withGameState(game.serialize(transition.state()));
     RoomSnapshot next = nextSnapshot(existing, nextEnvelope, transition, command.timestamp());
     stateStore.save(next);
+    transitions.get(RoomCommand.Type.TICK).increment();
     awardPoints(next, transition);
     publishUpdate(next);
     return new RoomCommandTracker.Outcome(

@@ -10,6 +10,9 @@ import io.github.olly_org.olly.room.RoomService;
 import io.github.olly_org.olly.room.RoomUpdate;
 import io.github.olly_org.olly.room.RoomViewSnapshot;
 import io.github.olly_org.olly.room.Viewer;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Map;
@@ -55,18 +58,39 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
   private final JsonMapper json;
   private final int queueCapacity;
   private final Map<String, Connection> connections = new ConcurrentHashMap<>();
+  private final Counter disconnectedSlowConsumer;
+  private final Counter disconnectedShutdown;
+  private final Counter disconnectedUnauthorized;
+  private final Counter disconnectedNotFound;
+  private final Counter disconnectedQueryToken;
   private volatile boolean running;
 
   @org.springframework.beans.factory.annotation.Autowired
-  RoomWebSocketHandler(RoomService rooms, PubSub pubSub, JsonMapper json) {
-    this(rooms, pubSub, json, DEFAULT_QUEUE_CAPACITY);
+  RoomWebSocketHandler(RoomService rooms, PubSub pubSub, JsonMapper json, MeterRegistry meters) {
+    this(rooms, pubSub, json, meters, DEFAULT_QUEUE_CAPACITY);
   }
 
-  RoomWebSocketHandler(RoomService rooms, PubSub pubSub, JsonMapper json, int queueCapacity) {
+  RoomWebSocketHandler(
+      RoomService rooms, PubSub pubSub, JsonMapper json, MeterRegistry meters, int queueCapacity) {
     this.rooms = rooms;
     this.pubSub = pubSub;
     this.json = json;
     this.queueCapacity = queueCapacity;
+    Gauge.builder("olly.rooms.ws.connections", connections, Map::size)
+        .description("Open room WebSocket connections")
+        .register(meters);
+    this.disconnectedSlowConsumer = disconnectedCounter(meters, "slow_consumer");
+    this.disconnectedShutdown = disconnectedCounter(meters, "server_shutdown");
+    this.disconnectedUnauthorized = disconnectedCounter(meters, "unauthorized");
+    this.disconnectedNotFound = disconnectedCounter(meters, "not_found");
+    this.disconnectedQueryToken = disconnectedCounter(meters, "query_token");
+  }
+
+  private static Counter disconnectedCounter(MeterRegistry meters, String reason) {
+    return Counter.builder("olly.rooms.ws.disconnected")
+        .description("Room WebSocket connections closed by the gateway")
+        .tag("reason", reason)
+        .register(meters);
   }
 
   @Override
@@ -77,6 +101,7 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
     }
     URI uri = session.getUri();
     if (uri != null && uri.getRawQuery() != null && uri.getRawQuery().contains("token")) {
+      disconnectedQueryToken.increment();
       session.close(
           CloseStatus.POLICY_VIOLATION.withReason(
               "Send the room token in the hello frame, not the query string."));
@@ -113,6 +138,7 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
 
     if (!connection.isAuthenticated()) {
       if (!"hello".equals(type)) {
+        disconnectedUnauthorized.increment();
         connection.closeWithFrame(
             errorFrame(null, "UNAUTHORIZED", "First message must be hello."), UNAUTHORIZED);
         return;
@@ -156,6 +182,7 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
   public synchronized void stop() {
     running = false;
     for (Connection connection : connections.values()) {
+      disconnectedShutdown.increment();
       connection.disconnectWithReconnectHint("server_shutdown", CloseStatus.GOING_AWAY);
     }
     connections.clear();
@@ -173,6 +200,7 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
   private void handleHello(Connection connection, JsonNode frame) {
     JsonNode tokenNode = frame.get("token");
     if (tokenNode == null || !tokenNode.isString() || tokenNode.stringValue().isBlank()) {
+      disconnectedUnauthorized.increment();
       connection.closeWithFrame(
           errorFrame(null, "UNAUTHORIZED", "Room token must not be blank."), UNAUTHORIZED);
       return;
@@ -182,9 +210,11 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
     try {
       viewer = rooms.authenticate(connection.roomId, token);
     } catch (RoomNotFoundException e) {
+      disconnectedNotFound.increment();
       connection.closeWithFrame(errorFrame(null, "NOT_FOUND", e.getMessage()), NOT_FOUND);
       return;
     } catch (InvalidRoomTokenException e) {
+      disconnectedUnauthorized.increment();
       connection.closeWithFrame(errorFrame(null, "UNAUTHORIZED", e.getMessage()), UNAUTHORIZED);
       return;
     }
@@ -391,6 +421,7 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
         return;
       }
       if (!outbound.offer(new OutboundFrame(text, null))) {
+        disconnectedSlowConsumer.increment();
         disconnectWithReconnectHint("slow_consumer", SLOW_CONSUMER);
       }
     }
