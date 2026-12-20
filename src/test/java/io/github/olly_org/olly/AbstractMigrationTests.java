@@ -27,7 +27,7 @@ abstract class AbstractMigrationTests {
   @Test
   void appliesEveryMigration() {
     assertThat(flyway.info().pending()).isEmpty();
-    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("7");
+    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("8");
   }
 
   @Test
@@ -146,6 +146,38 @@ abstract class AbstractMigrationTests {
   void rejectsLeaderboardEntryOfUnknownSession() {
     assertThatThrownBy(() -> insertLeaderboardEntry(UUID.randomUUID(), UUID.randomUUID(), 50))
         .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @Transactional
+  void rejectsDuplicateApiKeyHash() {
+    String hash = "a".repeat(64);
+    insertApiKey(DEFAULT_TENANT_ID, hash);
+
+    assertThatThrownBy(() -> insertApiKey(DEFAULT_TENANT_ID, hash))
+        .isInstanceOf(DuplicateKeyException.class);
+  }
+
+  @Test
+  @Transactional
+  void rejectsApiKeyOfUnknownTenant() {
+    assertThatThrownBy(() -> insertApiKey(UUID.randomUUID(), "b".repeat(64)))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  private void insertApiKey(UUID tenantId, String keyHash) {
+    OffsetDateTime now = OffsetDateTime.now();
+    jdbc.update(
+        """
+        INSERT INTO api_keys
+            (id, tenant_id, name, key_prefix, key_hash, version, created_at, updated_at)
+        VALUES (?, ?, 'ci', 'olly_live_01020304', ?, 0, ?, ?)
+        """,
+        UUID.randomUUID(),
+        tenantId,
+        keyHash,
+        now,
+        now);
   }
 
   private void insertLeaderboardEntry(UUID sessionId, UUID participantId, long score) {

@@ -1,0 +1,35 @@
+extend type Query {
+  "Lists API keys belonging to the current tenant, oldest first."
+  apiKeys: [ApiKey!]!
+  "One API key in the current tenant, or null if not found."
+  apiKey(id: ID!): ApiKey
+}
+
+extend type Mutation {
+  "Creates a new tenant-scoped API key and returns its plaintext secret once."
+  createApiKey(input: CreateApiKeyInput!): CreatedApiKey!
+  "Revokes an active API key in the current tenant."
+  revokeApiKey(id: ID!): ApiKey!
+}
+
+input CreateApiKeyInput {
+  name: String!
+}
+
+type ApiKey {
+  id: ID!
+  name: String!
+  keyPrefix: String!
+  "ISO-8601 instant in UTC."
+  createdAt: String!
+  revokedAt: String
+}
+
+type CreatedApiKey {
+  id: ID!
+  name: String!
+  keyPrefix: String!
+  createdAt: String!
+  revokedAt: String
+  secretKey: String!
+}
