@@ -22,10 +22,12 @@ public record OllyProperties(
     @DefaultValue EventLogSettings eventLog,
     @DefaultValue VotingSettings voting,
     @DefaultValue RoomSettings room,
-    @DefaultValue AuthSettings auth) {
+    @DefaultValue AuthSettings auth,
+    @DefaultValue UiSettings ui) {
 
   public OllyProperties {
     auth = auth == null ? AuthSettings.defaults() : auth;
+    ui = ui == null ? new UiSettings(true) : ui;
     switch (mode) {
       case STANDALONE -> {
         if (!node.runsAllRoles()) {
@@ -144,6 +146,7 @@ public record OllyProperties(
       @DefaultValue ApiKeyAuthSettings apiKey,
       @DefaultValue ParticipantJwtSettings participantJwt,
       @DefaultValue ExternalJwtSettings externalJwt,
+      @DefaultValue WsTicketSettings wsTicket,
       @DefaultValue({}) List<String> allowedOrigins) {
 
     public AuthSettings {
@@ -155,11 +158,20 @@ public record OllyProperties(
               : participantJwt;
       externalJwt =
           externalJwt == null ? new ExternalJwtSettings(false, "", "", "tenant_id") : externalJwt;
+      wsTicket = wsTicket == null ? new WsTicketSettings(Duration.ofSeconds(30)) : wsTicket;
       allowedOrigins = allowedOrigins == null ? List.of() : List.copyOf(allowedOrigins);
     }
 
     public static AuthSettings defaults() {
-      return new AuthSettings(null, null, null, null, List.of());
+      return new AuthSettings(null, null, null, null, null, List.of());
+    }
+
+    public record WsTicketSettings(@DefaultValue("PT30S") Duration ttl) {
+      public WsTicketSettings {
+        if (ttl == null || ttl.isNegative() || ttl.isZero()) {
+          throw new IllegalArgumentException("olly.auth.ws-ticket.ttl must be positive.");
+        }
+      }
     }
 
     public record AnonymousSettings(@DefaultValue("true") boolean enabled) {}
@@ -209,4 +221,12 @@ public record OllyProperties(
       }
     }
   }
+
+  /**
+   * Built-in browser UI settings.
+   *
+   * @param enabled Serve the built-in static host and participant pages. Set {@code false} for
+   *     headless API-only deployments.
+   */
+  public record UiSettings(@DefaultValue("true") boolean enabled) {}
 }

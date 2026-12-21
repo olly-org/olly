@@ -1,7 +1,12 @@
 package io.github.olly_org.olly.room.ws;
 
 import io.github.olly_org.olly.ConditionalOnRole;
+import io.github.olly_org.olly.OllyProperties;
 import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
+import io.github.olly_org.olly.identity.TenantContext;
+import io.github.olly_org.olly.identity.TenantScope;
+import io.github.olly_org.olly.identity.VerifiedWsTicket;
+import io.github.olly_org.olly.identity.WsTicketService;
 import io.github.olly_org.olly.realtime.pubsub.PubSub;
 import io.github.olly_org.olly.room.InvalidRoomTokenException;
 import io.github.olly_org.olly.room.RoomInputException;
@@ -16,6 +21,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -55,6 +61,8 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
 
   private final RoomService rooms;
   private final PubSub pubSub;
+  private final WsTicketService wsTickets;
+  private final boolean anonymousAllowed;
   private final JsonMapper json;
   private final int queueCapacity;
   private final Map<String, Connection> connections = new ConcurrentHashMap<>();
@@ -66,14 +74,44 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
   private volatile boolean running;
 
   @org.springframework.beans.factory.annotation.Autowired
+  RoomWebSocketHandler(
+      RoomService rooms,
+      PubSub pubSub,
+      WsTicketService wsTickets,
+      OllyProperties olly,
+      JsonMapper json,
+      MeterRegistry meters) {
+    this(
+        rooms,
+        pubSub,
+        wsTickets,
+        olly.auth().anonymous().enabled(),
+        json,
+        meters,
+        DEFAULT_QUEUE_CAPACITY);
+  }
+
   RoomWebSocketHandler(RoomService rooms, PubSub pubSub, JsonMapper json, MeterRegistry meters) {
-    this(rooms, pubSub, json, meters, DEFAULT_QUEUE_CAPACITY);
+    this(rooms, pubSub, null, true, json, meters, DEFAULT_QUEUE_CAPACITY);
   }
 
   RoomWebSocketHandler(
       RoomService rooms, PubSub pubSub, JsonMapper json, MeterRegistry meters, int queueCapacity) {
+    this(rooms, pubSub, null, true, json, meters, queueCapacity);
+  }
+
+  private RoomWebSocketHandler(
+      RoomService rooms,
+      PubSub pubSub,
+      WsTicketService wsTickets,
+      boolean anonymousAllowed,
+      JsonMapper json,
+      MeterRegistry meters,
+      int queueCapacity) {
     this.rooms = rooms;
     this.pubSub = pubSub;
+    this.wsTickets = wsTickets;
+    this.anonymousAllowed = anonymousAllowed;
     this.json = json;
     this.queueCapacity = queueCapacity;
     Gauge.builder("olly.rooms.ws.connections", connections, Map::size)
@@ -100,11 +138,13 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
       return;
     }
     URI uri = session.getUri();
-    if (uri != null && uri.getRawQuery() != null && uri.getRawQuery().contains("token")) {
+    if (uri != null
+        && uri.getRawQuery() != null
+        && (uri.getRawQuery().contains("token") || uri.getRawQuery().contains("ticket"))) {
       disconnectedQueryToken.increment();
       session.close(
           CloseStatus.POLICY_VIOLATION.withReason(
-              "Send the room token in the hello frame, not the query string."));
+              "Send the room token or WebSocket ticket in the hello frame, not the query string."));
       return;
     }
     UUID roomId = extractRoomId(uri);
@@ -198,17 +238,52 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
   }
 
   private void handleHello(Connection connection, JsonNode frame) {
-    JsonNode tokenNode = frame.get("token");
-    if (tokenNode == null || !tokenNode.isString() || tokenNode.stringValue().isBlank()) {
+    String ticket = readString(frame, "ticket");
+    String frameToken = readString(frame, "token");
+
+    UUID tenantId;
+    String effectiveToken;
+    if (ticket != null) {
+      if (wsTickets == null) {
+        disconnectedUnauthorized.increment();
+        connection.closeWithFrame(
+            errorFrame(null, "UNAUTHORIZED", "Invalid or expired WebSocket ticket."), UNAUTHORIZED);
+        return;
+      }
+      Optional<VerifiedWsTicket> verified = wsTickets.consume(ticket, connection.roomId);
+      if (verified.isEmpty()) {
+        disconnectedUnauthorized.increment();
+        connection.closeWithFrame(
+            errorFrame(null, "UNAUTHORIZED", "Invalid or expired WebSocket ticket."), UNAUTHORIZED);
+        return;
+      }
+      tenantId = verified.get().tenantId();
+      effectiveToken = verified.get().roomToken() != null ? verified.get().roomToken() : frameToken;
+    } else {
+      if (!anonymousAllowed) {
+        disconnectedUnauthorized.increment();
+        connection.closeWithFrame(
+            errorFrame(
+                null,
+                "UNAUTHORIZED",
+                "WebSocket ticket is required when anonymous access is disabled."),
+            UNAUTHORIZED);
+        return;
+      }
+      tenantId = TenantContext.DEFAULT_TENANT_ID;
+      effectiveToken = frameToken;
+    }
+
+    if (effectiveToken == null) {
       disconnectedUnauthorized.increment();
       connection.closeWithFrame(
           errorFrame(null, "UNAUTHORIZED", "Room token must not be blank."), UNAUTHORIZED);
       return;
     }
-    String token = tokenNode.stringValue().strip();
+
     Viewer viewer;
-    try {
-      viewer = rooms.authenticate(connection.roomId, token);
+    try (TenantScope.Handle _ = TenantScope.bind(tenantId)) {
+      viewer = rooms.authenticate(connection.roomId, effectiveToken);
     } catch (RoomNotFoundException e) {
       disconnectedNotFound.increment();
       connection.closeWithFrame(errorFrame(null, "NOT_FOUND", e.getMessage()), NOT_FOUND);
@@ -223,12 +298,20 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
     PubSub.Subscription subscription =
         pubSub.subscribe(
             RoomUpdate.channel(connection.roomId), payload -> onRoomUpdate(connection, payload));
-    connection.authenticate(viewer, token, subscription);
+    connection.authenticate(viewer, effectiveToken, tenantId, subscription);
 
     connection.enqueue(welcomeFrame(connection.roomId, viewer));
     rooms
         .viewFor(connection.roomId, viewer)
         .ifPresent(snapshot -> sendIfNewer(connection, snapshot));
+  }
+
+  private static String readString(JsonNode frame, String field) {
+    JsonNode node = frame.get(field);
+    if (node == null || !node.isString() || node.stringValue().isBlank()) {
+      return null;
+    }
+    return node.stringValue().strip();
   }
 
   private void handleInput(Connection connection, JsonNode frame) {
@@ -253,7 +336,7 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
     String kind = kindNode.stringValue().strip();
     JsonNode payload = frame.get("payload");
 
-    try {
+    try (TenantScope.Handle _ = TenantScope.bind(connection.tenantId)) {
       RoomViewSnapshot updated =
           rooms.submitInput(connection.roomId, connection.token, inputId, kind, payload);
       connection.enqueue(ackFrame(inputId, updated.version()));
@@ -374,6 +457,7 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private volatile Viewer viewer;
     private volatile String token;
+    private volatile UUID tenantId;
     private volatile PubSub.Subscription subscription;
     private volatile Thread drainThread;
 
@@ -387,9 +471,11 @@ class RoomWebSocketHandler extends TextWebSocketHandler implements SmartLifecycl
       drainThread = Thread.ofVirtual().name("room-ws-" + session.getId()).start(this::drainLoop);
     }
 
-    void authenticate(Viewer viewer, String token, PubSub.Subscription subscription) {
+    void authenticate(
+        Viewer viewer, String token, UUID tenantId, PubSub.Subscription subscription) {
       this.viewer = viewer;
       this.token = token;
+      this.tenantId = tenantId;
       this.subscription = subscription;
       if (closed.get()) {
         subscription.close();

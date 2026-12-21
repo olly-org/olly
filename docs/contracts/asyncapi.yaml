@@ -23,7 +23,9 @@ channels:
         description: Room id (UUID).
     description: >-
       Raw WebSocket for one room. Clients must send `hello` as the first frame (never pass tokens
-      in the query string) and receive viewer-specific snapshots.
+      or tickets in the query string) and receive viewer-specific snapshots. When anonymous access
+      is disabled, `hello` must carry a short-lived single-use `ticket` minted via
+      `POST /api/v1/auth/ws-ticket`.
     messages:
       hello:
         $ref: '#/components/messages/RoomHello'
@@ -92,13 +94,20 @@ components:
     RoomHello:
       payload:
         type: object
-        required: [type, token]
+        required: [type]
         properties:
           type:
             const: hello
           token:
             type: string
-            description: Host token or participant resume token.
+            description: >-
+              Host token or participant resume token. Optional when `ticket` already carries the
+              room token.
+          ticket:
+            type: string
+            description: >-
+              Short-lived single-use ticket minted via `POST /api/v1/auth/ws-ticket`. Required when
+              anonymous access is disabled and for multi-tenant rooms.
     RoomInput:
       payload:
         type: object

@@ -6,6 +6,8 @@ import io.github.olly_org.olly.identity.AuthenticatedPrincipal;
 import io.github.olly_org.olly.identity.AuthenticationMethodDisabledException;
 import io.github.olly_org.olly.identity.CurrentPrincipal;
 import io.github.olly_org.olly.identity.ParticipantTokenService;
+import io.github.olly_org.olly.identity.WsTicketService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -21,10 +23,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/{version}/auth")
 class AuthController {
   private final ParticipantTokenService participantTokens;
+  private final WsTicketService wsTickets;
   private final CurrentPrincipal principals;
 
-  AuthController(ParticipantTokenService participantTokens, CurrentPrincipal principals) {
+  AuthController(
+      ParticipantTokenService participantTokens,
+      WsTicketService wsTickets,
+      CurrentPrincipal principals) {
     this.participantTokens = participantTokens;
+    this.wsTickets = wsTickets;
     this.principals = principals;
   }
 
@@ -33,6 +40,11 @@ class AuthController {
       @RequestBody(required = false) ParticipantTokenRequest request) {
     return ParticipantTokenResponse.from(
         participantTokens.issue(request == null ? null : request.participantId()));
+  }
+
+  @PostMapping(path = "/ws-ticket", version = "1")
+  WsTicketResponse issueWsTicket(@Valid @RequestBody WsTicketRequest request) {
+    return WsTicketResponse.from(wsTickets.issue(request.roomId(), request.roomToken()));
   }
 
   @GetMapping(path = "/me", version = "1")

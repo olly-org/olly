@@ -6,6 +6,7 @@ import io.github.olly_org.olly.ConditionalOnRole;
 import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
 import io.github.olly_org.olly.voting.ingest.InteractionNotOpenException;
 import io.github.olly_org.olly.voting.ingest.InvalidVoteException;
+import io.github.olly_org.olly.voting.ingest.ParticipantMismatchException;
 import io.github.olly_org.olly.voting.ingest.VoteService;
 import java.util.UUID;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -31,9 +32,19 @@ class VoteGraphQlController {
 
   @GraphQlExceptionHandler({InteractionNotOpenException.class, InvalidVoteException.class})
   GraphQLError badRequest(RuntimeException e, DataFetchingEnvironment environment) {
+    return error(ErrorType.BAD_REQUEST, e.getMessage(), environment);
+  }
+
+  @GraphQlExceptionHandler(ParticipantMismatchException.class)
+  GraphQLError forbidden(ParticipantMismatchException e, DataFetchingEnvironment environment) {
+    return error(ErrorType.FORBIDDEN, e.getMessage(), environment);
+  }
+
+  private static GraphQLError error(
+      ErrorType type, String message, DataFetchingEnvironment environment) {
     return GraphQLError.newError()
-        .errorType(ErrorType.BAD_REQUEST)
-        .message(e.getMessage())
+        .errorType(type)
+        .message(message)
         .path(environment.getExecutionStepInfo().getPath())
         .location(environment.getField().getSourceLocation())
         .build();

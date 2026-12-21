@@ -35,7 +35,9 @@ class OllyPropertiesTests {
       assertThat(properties.auth().participantJwt().ttl()).isEqualTo(Duration.ofHours(2));
       assertThat(properties.auth().externalJwt().enabled()).isFalse();
       assertThat(properties.auth().externalJwt().tenantClaim()).isEqualTo("tenant_id");
+      assertThat(properties.auth().wsTicket().ttl()).isEqualTo(Duration.ofSeconds(30));
       assertThat(properties.auth().allowedOrigins()).isEmpty();
+      assertThat(properties.ui().enabled()).isTrue();
     });
   }
 
@@ -44,6 +46,9 @@ class OllyPropertiesTests {
     runner
         .withPropertyValues("olly.auth.participant-jwt.ttl=0s")
         .run(context -> assertFailsMentioning(context, "olly.auth.participant-jwt.ttl"));
+    runner
+        .withPropertyValues("olly.auth.ws-ticket.ttl=-5s")
+        .run(context -> assertFailsMentioning(context, "olly.auth.ws-ticket.ttl"));
     runner
         .withPropertyValues("olly.auth.participant-jwt.secret=too-short")
         .run(context -> assertFailsMentioning(context, "olly.auth.participant-jwt.secret"));
@@ -70,7 +75,9 @@ class OllyPropertiesTests {
             "olly.auth.external-jwt.issuer=https://idp.example.test",
             "olly.auth.external-jwt.hmac-secret=fedcba9876543210fedcba9876543210",
             "olly.auth.external-jwt.tenant-claim=org_id",
-            "olly.auth.allowed-origins=https://a.example.test,https://b.example.test")
+            "olly.auth.ws-ticket.ttl=45s",
+            "olly.auth.allowed-origins=https://a.example.test,https://b.example.test",
+            "olly.ui.enabled=false")
         .run(context -> {
           OllyProperties properties = context.getBean(OllyProperties.class);
           assertThat(properties.auth().anonymous().enabled()).isFalse();
@@ -80,8 +87,10 @@ class OllyPropertiesTests {
           assertThat(properties.auth().externalJwt().issuer())
               .isEqualTo("https://idp.example.test");
           assertThat(properties.auth().externalJwt().tenantClaim()).isEqualTo("org_id");
+          assertThat(properties.auth().wsTicket().ttl()).isEqualTo(Duration.ofSeconds(45));
           assertThat(properties.auth().allowedOrigins())
               .containsExactly("https://a.example.test", "https://b.example.test");
+          assertThat(properties.ui().enabled()).isFalse();
         });
   }
 
