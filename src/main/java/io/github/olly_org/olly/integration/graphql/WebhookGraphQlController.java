@@ -8,6 +8,7 @@ import io.github.olly_org.olly.identity.AuthenticatedPrincipal.ParticipantPrinci
 import io.github.olly_org.olly.identity.CurrentPrincipal;
 import io.github.olly_org.olly.integration.CreatedWebhook;
 import io.github.olly_org.olly.integration.InvalidWebhookUrlException;
+import io.github.olly_org.olly.integration.WebhookDeliverySummary;
 import io.github.olly_org.olly.integration.WebhookNotFoundException;
 import io.github.olly_org.olly.integration.WebhookService;
 import io.github.olly_org.olly.integration.WebhookSummary;
@@ -43,6 +44,12 @@ class WebhookGraphQlController {
   WebhookPayload webhook(@Argument UUID id) {
     requireOperator();
     return webhooks.find(id).map(WebhookPayload::from).orElse(null);
+  }
+
+  @QueryMapping
+  List<WebhookDeliveryPayload> webhookDeliveries(@Argument UUID webhookId) {
+    requireOperator();
+    return webhooks.listDeliveries(webhookId).stream().map(WebhookDeliveryPayload::from).toList();
   }
 
   @MutationMapping
@@ -154,6 +161,36 @@ class WebhookGraphQlController {
           iso(webhook.createdAt()),
           iso(webhook.updatedAt()),
           created.signingSecret());
+    }
+  }
+
+  record WebhookDeliveryPayload(
+      UUID id,
+      UUID webhookId,
+      String eventId,
+      String eventType,
+      String state,
+      int attempts,
+      String nextAttemptAt,
+      Integer lastStatusCode,
+      String lastError,
+      String deliveredAt,
+      String createdAt,
+      String updatedAt) {
+    static WebhookDeliveryPayload from(WebhookDeliverySummary delivery) {
+      return new WebhookDeliveryPayload(
+          delivery.id(),
+          delivery.webhookId(),
+          delivery.eventId(),
+          delivery.eventType(),
+          delivery.state(),
+          delivery.attempts(),
+          iso(delivery.nextAttemptAt()),
+          delivery.lastStatusCode(),
+          delivery.lastError(),
+          iso(delivery.deliveredAt()),
+          iso(delivery.createdAt()),
+          iso(delivery.updatedAt()));
     }
   }
 }
