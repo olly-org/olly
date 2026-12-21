@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://olly-org.github.io/olly/schemas/cloudevents/session.closed.v1.schema.json",
+  "title": "io.github.olly.session.closed.v1 data",
+  "type": "object",
+  "required": ["sessionId", "tenantId", "kind", "closedAt"],
+  "properties": {
+    "sessionId": { "type": "string", "format": "uuid" },
+    "tenantId": { "type": "string", "format": "uuid" },
+    "kind": { "type": "string", "minLength": 1 },
+    "closedAt": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

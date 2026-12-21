@@ -18,9 +18,13 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -41,6 +45,8 @@ class RoomEngine implements SmartLifecycle {
   private final LeaderboardService leaderboard;
   private final PubSub pubSub;
   private final RoomCommandTracker tracker;
+  private final ApplicationEventPublisher events;
+  private final TransactionOperations transactions;
   private final JsonMapper json;
   private final Clock clock;
   private final Counter roomsOpened;
@@ -49,6 +55,33 @@ class RoomEngine implements SmartLifecycle {
   private final Counter rejectedUnauthorized;
   private final Counter rejectedNotFound;
   private RoomRouter.Subscription subscription;
+
+  @Autowired
+  RoomEngine(
+      RoomRouter router,
+      RoomStateStore stateStore,
+      RoomGames games,
+      LeaderboardService leaderboard,
+      PubSub pubSub,
+      RoomCommandTracker tracker,
+      ApplicationEventPublisher events,
+      TransactionTemplate transactions,
+      JsonMapper json,
+      Clock clock,
+      MeterRegistry meters) {
+    this(
+        router,
+        stateStore,
+        games,
+        leaderboard,
+        pubSub,
+        tracker,
+        events,
+        (TransactionOperations) transactions,
+        json,
+        clock,
+        meters);
+  }
 
   RoomEngine(
       RoomRouter router,
@@ -60,12 +93,40 @@ class RoomEngine implements SmartLifecycle {
       JsonMapper json,
       Clock clock,
       MeterRegistry meters) {
+    this(
+        router,
+        stateStore,
+        games,
+        leaderboard,
+        pubSub,
+        tracker,
+        event -> {},
+        TransactionOperations.withoutTransaction(),
+        json,
+        clock,
+        meters);
+  }
+
+  private RoomEngine(
+      RoomRouter router,
+      RoomStateStore stateStore,
+      RoomGames games,
+      LeaderboardService leaderboard,
+      PubSub pubSub,
+      RoomCommandTracker tracker,
+      ApplicationEventPublisher events,
+      TransactionOperations transactions,
+      JsonMapper json,
+      Clock clock,
+      MeterRegistry meters) {
     this.router = router;
     this.stateStore = stateStore;
     this.games = games;
     this.leaderboard = leaderboard;
     this.pubSub = pubSub;
     this.tracker = tracker;
+    this.events = events;
+    this.transactions = transactions;
     this.json = json;
     this.clock = clock;
     this.roomsOpened =
@@ -287,7 +348,18 @@ class RoomEngine implements SmartLifecycle {
 
   private void awardPoints(RoomSnapshot snapshot, RoomTransition<?> transition) {
     if (!transition.pointsAwarded().isEmpty()) {
-      leaderboard.award(snapshot.sessionId(), snapshot.tenantId(), transition.pointsAwarded());
+      transactions.executeWithoutResult(_ -> {
+        leaderboard.award(snapshot.sessionId(), snapshot.tenantId(), transition.pointsAwarded());
+        events.publishEvent(
+            new RoomRoundRevealed(
+                snapshot.roomId(),
+                snapshot.sessionId(),
+                snapshot.tenantId(),
+                snapshot.kind(),
+                snapshot.version(),
+                transition.pointsAwarded(),
+                snapshot.updatedAt()));
+      });
     }
   }
 
