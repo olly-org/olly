@@ -38,6 +38,11 @@ class OllyPropertiesTests {
       assertThat(properties.auth().wsTicket().ttl()).isEqualTo(Duration.ofSeconds(30));
       assertThat(properties.auth().allowedOrigins()).isEmpty();
       assertThat(properties.ui().enabled()).isTrue();
+      assertThat(properties.integration().allowPrivateWebhookUrls()).isFalse();
+      assertThat(properties.integration().retryBaseDelay()).isEqualTo(Duration.ofSeconds(1));
+      assertThat(properties.integration().maxDeliveryAttempts()).isEqualTo(5);
+      assertThat(properties.integration().circuitFailureThreshold()).isEqualTo(5);
+      assertThat(properties.integration().circuitCooldown()).isEqualTo(Duration.ofMinutes(5));
     });
   }
 
@@ -61,6 +66,12 @@ class OllyPropertiesTests {
             "olly.auth.external-jwt.issuer=https://idp.example.test",
             "olly.auth.external-jwt.hmac-secret=short")
         .run(context -> assertFailsMentioning(context, "olly.auth.external-jwt.hmac-secret"));
+    runner
+        .withPropertyValues("olly.integration.retry-base-delay=0s")
+        .run(context -> assertFailsMentioning(context, "olly.integration.retry-base-delay"));
+    runner
+        .withPropertyValues("olly.integration.max-delivery-attempts=0")
+        .run(context -> assertFailsMentioning(context, "olly.integration.max-delivery-attempts"));
   }
 
   @Test

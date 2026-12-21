@@ -1,0 +1,54 @@
+extend type Query {
+  "Lists webhooks belonging to the current tenant, oldest first."
+  webhooks: [Webhook!]!
+  "One webhook in the current tenant, or null if not found."
+  webhook(id: ID!): Webhook
+}
+
+extend type Mutation {
+  "Registers a tenant webhook and returns its HMAC signing secret once."
+  createWebhook(input: CreateWebhookInput!): CreatedWebhook!
+  "Updates mutable settings on an existing tenant webhook."
+  updateWebhook(id: ID!, input: UpdateWebhookInput!): Webhook!
+  "Deletes a tenant webhook and its delivery history."
+  deleteWebhook(id: ID!): Boolean!
+}
+
+input CreateWebhookInput {
+  url: String!
+  description: String
+  eventTypes: [String!]!
+}
+
+input UpdateWebhookInput {
+  url: String
+  description: String
+  eventTypes: [String!]
+  enabled: Boolean
+}
+
+type Webhook {
+  id: ID!
+  url: String!
+  description: String!
+  eventTypes: [String!]!
+  enabled: Boolean!
+  consecutiveFailures: Int!
+  circuitOpenUntil: String
+  "ISO-8601 instant in UTC."
+  createdAt: String!
+  updatedAt: String!
+}
+
+type CreatedWebhook {
+  id: ID!
+  url: String!
+  description: String!
+  eventTypes: [String!]!
+  enabled: Boolean!
+  consecutiveFailures: Int!
+  circuitOpenUntil: String
+  createdAt: String!
+  updatedAt: String!
+  signingSecret: String!
+}
