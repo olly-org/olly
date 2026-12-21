@@ -36,6 +36,10 @@ public final class TenantScope {
     };
   }
 
+  static UUID current() {
+    return CURRENT.get();
+  }
+
   static UUID currentOrDefault() {
     UUID bound = CURRENT.get();
     return bound != null ? bound : TenantContext.DEFAULT_TENANT_ID;

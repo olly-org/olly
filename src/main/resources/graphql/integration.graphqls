@@ -3,6 +3,8 @@ extend type Query {
   webhooks: [Webhook!]!
   "One webhook in the current tenant, or null if not found."
   webhook(id: ID!): Webhook
+  "Lists up to 100 most recent deliveries for a webhook in the current tenant, newest first."
+  webhookDeliveries(webhookId: ID!): [WebhookDelivery!]!
 }
 
 extend type Mutation {
@@ -51,4 +53,19 @@ type CreatedWebhook {
   createdAt: String!
   updatedAt: String!
   signingSecret: String!
+}
+
+type WebhookDelivery {
+  id: ID!
+  webhookId: ID!
+  eventId: String!
+  eventType: String!
+  state: String!
+  attempts: Int!
+  nextAttemptAt: String!
+  lastStatusCode: Int
+  lastError: String
+  deliveredAt: String
+  createdAt: String!
+  updatedAt: String!
 }

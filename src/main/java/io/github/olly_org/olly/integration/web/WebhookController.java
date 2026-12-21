@@ -69,6 +69,11 @@ class WebhookController {
     return ResponseEntity.noContent().build();
   }
 
+  @GetMapping(path = "/webhooks/{id}/deliveries", version = "1")
+  List<WebhookDeliveryResponse> deliveries(@PathVariable UUID id) {
+    return webhooks.listDeliveries(id).stream().map(WebhookDeliveryResponse::from).toList();
+  }
+
   @ExceptionHandler(WebhookNotFoundException.class)
   ProblemDetail notFound(WebhookNotFoundException e) {
     return problem(HttpStatus.NOT_FOUND, "Webhook not found", e);

@@ -17,16 +17,19 @@ public class WebhookService {
   private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
 
   private final WebhookRepository webhooks;
+  private final WebhookDeliveryRepository deliveries;
   private final WebhookUrlValidator urlValidator;
   private final TenantContext tenants;
   private final JsonMapper json;
 
   WebhookService(
       WebhookRepository webhooks,
+      WebhookDeliveryRepository deliveries,
       WebhookUrlValidator urlValidator,
       TenantContext tenants,
       JsonMapper json) {
     this.webhooks = webhooks;
+    this.deliveries = deliveries;
     this.urlValidator = urlValidator;
     this.tenants = tenants;
     this.json = json;
@@ -82,6 +85,19 @@ public class WebhookService {
             .findByTenantIdAndId(tenants.currentTenantId(), id)
             .orElseThrow(() -> new WebhookNotFoundException(id));
     webhooks.delete(webhook);
+  }
+
+  /** Lists up to 100 most recent deliveries for a webhook in the current tenant, newest first. */
+  public List<WebhookDeliverySummary> listDeliveries(UUID webhookId) {
+    UUID tenantId = tenants.currentTenantId();
+    webhooks
+        .findByTenantIdAndId(tenantId, webhookId)
+        .orElseThrow(() -> new WebhookNotFoundException(webhookId));
+    return deliveries
+        .findTop100ByTenantIdAndWebhookIdOrderByCreatedAtDescIdDesc(tenantId, webhookId)
+        .stream()
+        .map(WebhookDelivery::toSummary)
+        .toList();
   }
 
   List<String> parseEventTypes(Webhook webhook) {
