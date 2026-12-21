@@ -34,3 +34,4 @@ For more information on ADRs, read [this blog post by Michael Nygard](https://co
 | [0015](0015-isolate-rooms-behind-ports-and-game-spi.md) | Isolate rooms behind ports and a stateless game SPI | Accepted |
 | [0016](0016-use-raw-websocket-for-rooms.md) | Use a raw WebSocket protocol for interactive rooms | Accepted |
 | [0017](0017-authenticate-with-composable-methods-and-credential-scoped-tenants.md) | Authenticate with composable methods and credential-scoped tenants | Accepted |
+| [0018](0018-deliver-cloudevents-over-signed-webhooks.md) | Deliver CloudEvents over signed, SSRF-protected webhooks | Accepted |

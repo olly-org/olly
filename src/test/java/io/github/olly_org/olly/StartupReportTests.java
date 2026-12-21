@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.olly_org.olly.OllyProperties.AuthSettings;
 import io.github.olly_org.olly.OllyProperties.EventLogSettings;
+import io.github.olly_org.olly.OllyProperties.IntegrationSettings;
 import io.github.olly_org.olly.OllyProperties.Mode;
 import io.github.olly_org.olly.OllyProperties.NodeSettings;
 import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
@@ -30,7 +31,8 @@ class StartupReportTests {
             new VotingSettings(Duration.ofSeconds(2)),
             new RoomSettings(List.of()),
             AuthSettings.defaults(),
-            new UiSettings(true));
+            new UiSettings(true),
+            IntegrationSettings.defaults());
     StartupReport report =
         new StartupReport(
             olly, new DriverManagerDataSource("jdbc:h2:mem:startup;DB_CLOSE_DELAY=-1", "sa", ""));

@@ -23,11 +23,13 @@ public record OllyProperties(
     @DefaultValue VotingSettings voting,
     @DefaultValue RoomSettings room,
     @DefaultValue AuthSettings auth,
-    @DefaultValue UiSettings ui) {
+    @DefaultValue UiSettings ui,
+    @DefaultValue IntegrationSettings integration) {
 
   public OllyProperties {
     auth = auth == null ? AuthSettings.defaults() : auth;
     ui = ui == null ? new UiSettings(true) : ui;
+    integration = integration == null ? IntegrationSettings.defaults() : integration;
     switch (mode) {
       case STANDALONE -> {
         if (!node.runsAllRoles()) {
@@ -229,4 +231,43 @@ public record OllyProperties(
    *     headless API-only deployments.
    */
   public record UiSettings(@DefaultValue("true") boolean enabled) {}
+
+  /**
+   * Outbound integration and webhook delivery settings.
+   *
+   * @param allowPrivateWebhookUrls Allow {@code http://} and private or loopback webhook URLs for
+   *     local development and tests. Leave {@code false} in production.
+   * @param retryBaseDelay Base delay before the first retry after a failed delivery attempt.
+   * @param maxDeliveryAttempts Maximum delivery attempts before a delivery is marked failed.
+   * @param circuitFailureThreshold Consecutive delivery failures before opening a webhook's circuit
+   *     breaker.
+   * @param circuitCooldown How long an open circuit breaker skips deliveries for a failing webhook.
+   */
+  public record IntegrationSettings(
+      @DefaultValue("false") boolean allowPrivateWebhookUrls,
+      @DefaultValue("PT1S") Duration retryBaseDelay,
+      @DefaultValue("5") int maxDeliveryAttempts,
+      @DefaultValue("5") int circuitFailureThreshold,
+      @DefaultValue("PT5M") Duration circuitCooldown) {
+    public IntegrationSettings {
+      if (retryBaseDelay == null || retryBaseDelay.isNegative() || retryBaseDelay.isZero()) {
+        throw new IllegalArgumentException("olly.integration.retry-base-delay must be positive.");
+      }
+      if (maxDeliveryAttempts < 1) {
+        throw new IllegalArgumentException(
+            "olly.integration.max-delivery-attempts must be at least 1.");
+      }
+      if (circuitFailureThreshold < 1) {
+        throw new IllegalArgumentException(
+            "olly.integration.circuit-failure-threshold must be at least 1.");
+      }
+      if (circuitCooldown == null || circuitCooldown.isNegative() || circuitCooldown.isZero()) {
+        throw new IllegalArgumentException("olly.integration.circuit-cooldown must be positive.");
+      }
+    }
+
+    public static IntegrationSettings defaults() {
+      return new IntegrationSettings(false, Duration.ofSeconds(1), 5, 5, Duration.ofMinutes(5));
+    }
+  }
 }

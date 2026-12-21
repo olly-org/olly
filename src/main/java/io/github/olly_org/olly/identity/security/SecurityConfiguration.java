@@ -94,6 +94,8 @@ class SecurityConfiguration {
                 .permitAll()
                 .requestMatchers("/api/*/api-keys", "/api/*/api-keys/**")
                 .hasRole("OPERATOR")
+                .requestMatchers("/api/*/webhooks", "/api/*/webhooks/**")
+                .hasRole("OPERATOR")
                 .requestMatchers(HttpMethod.POST, "/api/*/auth/participant-token")
                 .hasRole("OPERATOR")
                 .requestMatchers(HttpMethod.POST, "/api/*/sessions", "/api/*/sessions/**")

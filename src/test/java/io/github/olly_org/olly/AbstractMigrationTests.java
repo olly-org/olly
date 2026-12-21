@@ -27,7 +27,7 @@ abstract class AbstractMigrationTests {
   @Test
   void appliesEveryMigration() {
     assertThat(flyway.info().pending()).isEmpty();
-    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("8");
+    assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("9");
   }
 
   @Test
@@ -163,6 +163,72 @@ abstract class AbstractMigrationTests {
   void rejectsApiKeyOfUnknownTenant() {
     assertThatThrownBy(() -> insertApiKey(UUID.randomUUID(), "b".repeat(64)))
         .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @Transactional
+  void rejectsWebhookOfUnknownTenant() {
+    assertThatThrownBy(() -> insertWebhook(UUID.randomUUID(), 0))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @Transactional
+  void rejectsNegativeWebhookConsecutiveFailures() {
+    assertThatThrownBy(() -> insertWebhook(DEFAULT_TENANT_ID, -1))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @Transactional
+  void rejectsInvalidWebhookDeliveryState() {
+    UUID webhookId = insertWebhook(DEFAULT_TENANT_ID, 0);
+
+    assertThatThrownBy(() -> insertWebhookDelivery(webhookId, "UNKNOWN"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @Transactional
+  void rejectsWebhookDeliveryOfUnknownWebhook() {
+    assertThatThrownBy(() -> insertWebhookDelivery(UUID.randomUUID(), "PENDING"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  private UUID insertWebhook(UUID tenantId, int consecutiveFailures) {
+    UUID id = UUID.randomUUID();
+    OffsetDateTime now = OffsetDateTime.now();
+    jdbc.update(
+        """
+        INSERT INTO webhooks
+            (id, tenant_id, url, description, signing_secret, event_types, enabled,
+             consecutive_failures, version, created_at, updated_at)
+        VALUES (?, ?, 'https://93.184.216.34/hook', 'test', 'whsec_test', '["*"]', true, ?, 0, ?, ?)
+        """,
+        id,
+        tenantId,
+        consecutiveFailures,
+        now,
+        now);
+    return id;
+  }
+
+  private void insertWebhookDelivery(UUID webhookId, String state) {
+    OffsetDateTime now = OffsetDateTime.now();
+    jdbc.update(
+        """
+        INSERT INTO webhook_deliveries
+            (id, tenant_id, webhook_id, event_id, event_type, payload, state, attempts,
+             next_attempt_at, version, created_at, updated_at)
+        VALUES (?, ?, ?, 'evt-1', 'io.github.olly.session.created.v1', '{}', ?, 0, ?, 0, ?, ?)
+        """,
+        UUID.randomUUID(),
+        DEFAULT_TENANT_ID,
+        webhookId,
+        state,
+        now,
+        now,
+        now);
   }
 
   private void insertApiKey(UUID tenantId, String keyHash) {
