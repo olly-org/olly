@@ -3,6 +3,7 @@ package io.github.olly_org.olly.voting.ingest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.olly_org.olly.identity.AuthenticatedPrincipal.ParticipantPrincipal;
 import io.github.olly_org.olly.identity.TenantContext;
 import io.github.olly_org.olly.session.InteractionClosed;
 import io.github.olly_org.olly.session.InteractionKind;
@@ -14,6 +15,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -172,6 +174,41 @@ class VoteServiceTests {
 
     assertThatThrownBy(() -> votes.cast(other, UUID.randomUUID(), participant, "1"))
         .isInstanceOf(InteractionNotOpenException.class);
+  }
+
+  @Test
+  void rejectsVoteWhenParticipantPrincipalMismatchesRequestedParticipant() {
+    UUID authenticatedId = UUID.randomUUID();
+    UUID otherId = UUID.randomUUID();
+    VoteLog log = new InMemoryVoteLog();
+    List<Vote> recorded = new CopyOnWriteArrayList<>();
+    log.subscribe(recorded::add);
+    VoteService bound =
+        new VoteService(
+            log,
+            RECIPES,
+            () -> TenantContext.DEFAULT_TENANT_ID,
+            () ->
+                Optional.of(
+                    new ParticipantPrincipal(TenantContext.DEFAULT_TENANT_ID, authenticatedId)),
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            meters);
+    bound.on(
+        new InteractionOpened(
+            INTERACTION,
+            SESSION,
+            TenantContext.DEFAULT_TENANT_ID,
+            InteractionKind.POLL,
+            Set.of("1", "2"),
+            NOW,
+            null));
+
+    assertThatThrownBy(() -> bound.cast(INTERACTION, UUID.randomUUID(), otherId, "1"))
+        .isInstanceOf(ParticipantMismatchException.class);
+    assertThat(recorded).isEmpty();
+
+    bound.cast(INTERACTION, UUID.randomUUID(), authenticatedId, "1");
+    assertThat(recorded).hasSize(1);
   }
 
   private static final class FailingOnceVoteLog implements VoteLog {

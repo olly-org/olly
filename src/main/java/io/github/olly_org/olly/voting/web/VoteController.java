@@ -4,6 +4,7 @@ import io.github.olly_org.olly.ConditionalOnRole;
 import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
 import io.github.olly_org.olly.voting.ingest.InteractionNotOpenException;
 import io.github.olly_org.olly.voting.ingest.InvalidVoteException;
+import io.github.olly_org.olly.voting.ingest.ParticipantMismatchException;
 import io.github.olly_org.olly.voting.ingest.VoteService;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -42,6 +43,11 @@ class VoteController {
   @ExceptionHandler(InvalidVoteException.class)
   ProblemDetail invalid(InvalidVoteException e) {
     return problem(HttpStatus.BAD_REQUEST, "Invalid vote", e);
+  }
+
+  @ExceptionHandler(ParticipantMismatchException.class)
+  ProblemDetail mismatch(ParticipantMismatchException e) {
+    return problem(HttpStatus.FORBIDDEN, "Participant mismatch", e);
   }
 
   private static ProblemDetail problem(HttpStatus status, String title, RuntimeException e) {

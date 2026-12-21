@@ -231,6 +231,53 @@ class SecurityAuthApiTests {
                         .getStatusCode())
                 .isEqualTo(HttpStatus.ACCEPTED));
 
+    // Participant cannot spoof another participantId when voting over REST or GraphQL.
+    UUID otherParticipant = UUID.randomUUID();
+    ResponseEntity<Map<String, Object>> spoofedRestVote =
+        http.post()
+            .uri("/api/v1/interactions/{id}/votes", interactionA)
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .contentType(APPLICATION_JSON)
+            .body(
+                Map.of(
+                    "voteId",
+                    UUID.randomUUID().toString(),
+                    "participantId",
+                    otherParticipant,
+                    "choice",
+                    "2"))
+            .retrieve()
+            .toEntity(JSON);
+    assertThat(spoofedRestVote.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    assertThat(spoofedRestVote.getHeaders().getContentType())
+        .isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+
+    ResponseEntity<Map<String, Object>> spoofedGqlVote =
+        http.post()
+            .uri("/graphql")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+            .contentType(APPLICATION_JSON)
+            .body(
+                Map.of(
+                    "query",
+                    "mutation($input: CastVoteInput!) { castVote(input: $input) { voteId } }",
+                    "variables",
+                    Map.of(
+                        "input",
+                        Map.of(
+                            "interactionId",
+                            interactionA,
+                            "voteId",
+                            UUID.randomUUID().toString(),
+                            "participantId",
+                            otherParticipant.toString(),
+                            "choice",
+                            "2"))))
+            .retrieve()
+            .toEntity(JSON);
+    assertThat(spoofedGqlVote.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(spoofedGqlVote.getBody().get("errors").toString()).contains("FORBIDDEN");
+
     // Participant cannot see Tenant B's session.
     ResponseEntity<Map<String, Object>> crossTenant =
         http.get()

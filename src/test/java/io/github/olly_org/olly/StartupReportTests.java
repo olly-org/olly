@@ -9,6 +9,7 @@ import io.github.olly_org.olly.OllyProperties.NodeSettings;
 import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
 import io.github.olly_org.olly.OllyProperties.PubSubSettings;
 import io.github.olly_org.olly.OllyProperties.RoomSettings;
+import io.github.olly_org.olly.OllyProperties.UiSettings;
 import io.github.olly_org.olly.OllyProperties.VotingSettings;
 import java.time.Duration;
 import java.util.List;
@@ -28,7 +29,8 @@ class StartupReportTests {
             new EventLogSettings(EventLogSettings.Type.IN_MEMORY),
             new VotingSettings(Duration.ofSeconds(2)),
             new RoomSettings(List.of()),
-            AuthSettings.defaults());
+            AuthSettings.defaults(),
+            new UiSettings(true));
     StartupReport report =
         new StartupReport(
             olly, new DriverManagerDataSource("jdbc:h2:mem:startup;DB_CLOSE_DELAY=-1", "sa", ""));
