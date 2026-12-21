@@ -1,8 +1,11 @@
 package io.github.olly_org.olly;
 
+import io.github.olly_org.olly.OllyProperties.AuthSettings;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
@@ -31,16 +34,37 @@ class StartupReport {
   }
 
   String describe() {
-    return "Olly is running in %s mode with roles %s; pub/sub: %s, event log: %s, database: %s"
+    return ("Olly is running in %s mode with roles %s; auth: %s, ui: %s, pub/sub: %s,"
+            + " event log: %s, database: %s")
         .formatted(
             name(olly.mode()),
             olly.node().roles().stream()
                 .map(StartupReport::name)
                 .sorted()
                 .collect(Collectors.joining(", ")),
+            authMethods(),
+            olly.ui().enabled() ? "enabled" : "headless",
             name(olly.pubsub().type()),
             name(olly.eventLog().type()),
             database());
+  }
+
+  private String authMethods() {
+    AuthSettings auth = olly.auth();
+    List<String> enabled = new ArrayList<>();
+    if (auth.anonymous().enabled()) {
+      enabled.add("anonymous");
+    }
+    if (auth.apiKey().enabled()) {
+      enabled.add("api-key");
+    }
+    if (auth.externalJwt().enabled()) {
+      enabled.add("external-jwt");
+    }
+    if (auth.participantJwt().enabled()) {
+      enabled.add("participant-jwt");
+    }
+    return enabled.isEmpty() ? "none" : String.join(", ", enabled);
   }
 
   /** The database product and its URL without parameters, which may hold credentials. */

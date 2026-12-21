@@ -5,6 +5,9 @@ import io.github.olly_org.olly.OllyProperties;
 import io.github.olly_org.olly.OllyProperties.IntegrationSettings;
 import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
 import io.github.olly_org.olly.integration.WebhookDelivery.State;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.net.URI;
@@ -41,6 +44,13 @@ class WebhookDispatcher {
   private final WebhookUrlValidator urlValidator;
   private final IntegrationSettings settings;
   private final Clock clock;
+  private final MeterRegistry meters;
+  private final Counter deliveredCount;
+  private final Counter retriedCount;
+  private final Counter failedCount;
+  private final Counter circuitOpenCount;
+  private final Counter blockedCount;
+  private final Timer deliveryDuration;
   private final HttpClient httpClient;
   private final AtomicBoolean polling = new AtomicBoolean(false);
 
@@ -49,17 +59,35 @@ class WebhookDispatcher {
       WebhookDeliveryRepository deliveries,
       WebhookUrlValidator urlValidator,
       OllyProperties olly,
-      Clock clock) {
+      Clock clock,
+      MeterRegistry meters) {
     this.webhooks = webhooks;
     this.deliveries = deliveries;
     this.urlValidator = urlValidator;
     this.settings = olly.integration();
     this.clock = clock;
+    this.meters = meters;
+    this.deliveredCount = outcomeCounter(meters, "delivered");
+    this.retriedCount = outcomeCounter(meters, "retried");
+    this.failedCount = outcomeCounter(meters, "failed");
+    this.circuitOpenCount = outcomeCounter(meters, "circuit_open");
+    this.blockedCount = outcomeCounter(meters, "blocked");
+    this.deliveryDuration =
+        Timer.builder("olly.webhooks.delivery.duration")
+            .description("Outbound webhook HTTP request duration")
+            .register(meters);
     this.httpClient =
         HttpClient.newBuilder()
             .followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(CONNECT_TIMEOUT)
             .build();
+  }
+
+  private static Counter outcomeCounter(MeterRegistry meters, String outcome) {
+    return Counter.builder("olly.webhooks.deliveries")
+        .description("Webhook delivery outcomes")
+        .tag("outcome", outcome)
+        .register(meters);
   }
 
   @PreDestroy
@@ -91,12 +119,14 @@ class WebhookDispatcher {
     if (webhook == null || !webhook.isEnabled()) {
       delivery.markFailedWithoutAttempt("Webhook is disabled or deleted");
       deliveries.save(delivery);
+      failedCount.increment();
       return;
     }
 
     if (webhook.isCircuitOpen(now)) {
       delivery.defer(webhook.getCircuitOpenUntil(), "Webhook circuit breaker is open");
       deliveries.save(delivery);
+      circuitOpenCount.increment();
       return;
     }
 
@@ -104,6 +134,7 @@ class WebhookDispatcher {
     try {
       target = urlValidator.validate(webhook.getUrl());
     } catch (InvalidWebhookUrlException e) {
+      blockedCount.increment();
       recordFailure(webhook, delivery, null, "Blocked by URL validation: " + e.getMessage(), now);
       return;
     }
@@ -121,6 +152,7 @@ class WebhookDispatcher {
             .POST(HttpRequest.BodyPublishers.ofByteArray(body))
             .build();
 
+    Timer.Sample sample = Timer.start(meters);
     try {
       HttpResponse<Void> response =
           httpClient.send(request, HttpResponse.BodyHandlers.discarding());
@@ -131,6 +163,7 @@ class WebhookDispatcher {
         deliveries.save(delivery);
         webhook.recordSuccess();
         saveWebhookQuietly(webhook);
+        deliveredCount.increment();
       } else if (status >= 300 && status < 400) {
         recordFailure(
             webhook,
@@ -147,6 +180,8 @@ class WebhookDispatcher {
     } catch (IOException | RuntimeException e) {
       String message = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
       recordFailure(webhook, delivery, null, message, clock.instant());
+    } finally {
+      sample.stop(deliveryDuration);
     }
   }
 
@@ -156,6 +191,11 @@ class WebhookDispatcher {
     Instant retryAt = now.plus(backoffDelay(attemptNumber));
     delivery.recordAttemptFailure(statusCode, error, settings.maxDeliveryAttempts(), retryAt);
     deliveries.save(delivery);
+    if (delivery.getState() == State.FAILED) {
+      failedCount.increment();
+    } else {
+      retriedCount.increment();
+    }
 
     webhook.recordFailure(settings.circuitFailureThreshold(), now.plus(settings.circuitCooldown()));
     saveWebhookQuietly(webhook);
