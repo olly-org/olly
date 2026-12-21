@@ -6,8 +6,11 @@ import java.time.Clock;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class SessionService {
@@ -17,6 +20,8 @@ public class SessionService {
   private final SessionTypes types;
   private final JoinCodes joinCodes;
   private final TenantContext tenants;
+  private final ApplicationEventPublisher events;
+  private final TransactionTemplate transactions;
   private final Clock clock;
 
   SessionService(
@@ -24,11 +29,15 @@ public class SessionService {
       SessionTypes types,
       JoinCodes joinCodes,
       TenantContext tenants,
+      ApplicationEventPublisher events,
+      TransactionTemplate transactions,
       Clock clock) {
     this.sessions = sessions;
     this.types = types;
     this.joinCodes = joinCodes;
     this.tenants = tenants;
+    this.events = events;
+    this.transactions = transactions;
     this.clock = clock;
   }
 
@@ -38,7 +47,17 @@ public class SessionService {
     for (int attempt = 1; ; attempt++) {
       Session session = Session.open(Ids.newId(), tenantId, joinCodes.next(), kind);
       try {
-        return sessions.save(session);
+        return transactions.execute(_ -> {
+          Session saved = sessions.save(session);
+          events.publishEvent(
+              new SessionCreated(
+                  saved.getId(),
+                  saved.getTenantId(),
+                  saved.getKind(),
+                  saved.getJoinCode(),
+                  saved.getCreatedAt()));
+          return saved;
+        });
       } catch (RuntimeException e) {
         if (!isDuplicateKey(e) || attempt == MAX_JOIN_CODE_ATTEMPTS) {
           throw e;
@@ -56,10 +75,15 @@ public class SessionService {
         tenants.currentTenantId(), joinCode.toUpperCase(Locale.ROOT));
   }
 
+  @Transactional
   public Session close(UUID id) {
     Session session = find(id).orElseThrow(() -> new SessionNotFoundException(id));
     session.close(clock.instant());
-    return sessions.save(session);
+    Session saved = sessions.save(session);
+    events.publishEvent(
+        new SessionClosed(
+            saved.getId(), saved.getTenantId(), saved.getKind(), saved.getClosedAt()));
+    return saved;
   }
 
   private static boolean isDuplicateKey(Throwable e) {

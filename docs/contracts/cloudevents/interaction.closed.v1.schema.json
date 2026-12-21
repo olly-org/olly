@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://olly-org.github.io/olly/schemas/cloudevents/interaction.closed.v1.schema.json",
+  "title": "io.github.olly.interaction.closed.v1 data",
+  "type": "object",
+  "required": ["interactionId", "tenantId", "closedAt"],
+  "properties": {
+    "interactionId": { "type": "string", "format": "uuid" },
+    "tenantId": { "type": "string", "format": "uuid" },
+    "closedAt": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

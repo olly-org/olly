@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://olly-org.github.io/olly/schemas/cloudevents/interaction.opened.v1.schema.json",
+  "title": "io.github.olly.interaction.opened.v1 data",
+  "type": "object",
+  "required": ["interactionId", "sessionId", "tenantId", "kind", "choices", "openedAt"],
+  "properties": {
+    "interactionId": { "type": "string", "format": "uuid" },
+    "sessionId": { "type": "string", "format": "uuid" },
+    "tenantId": { "type": "string", "format": "uuid" },
+    "kind": { "type": "string", "minLength": 1 },
+    "choices": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "openedAt": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}
