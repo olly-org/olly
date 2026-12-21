@@ -8,6 +8,8 @@ import io.github.olly_org.olly.identity.AuthenticatedPrincipal.ApiKeyPrincipal;
 import io.github.olly_org.olly.identity.ParticipantTokenService;
 import io.github.olly_org.olly.identity.TenantContext;
 import io.github.olly_org.olly.identity.TenantScope;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -27,6 +29,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 final class OllyAuthenticationFilter extends OncePerRequestFilter {
   static final String API_KEY_HEADER = "X-Api-Key";
+  static final String AUTH_METRIC = "olly.auth.requests";
   private static final String BEARER_PREFIX = "Bearer ";
 
   private final AuthSettings auth;
@@ -34,18 +37,21 @@ final class OllyAuthenticationFilter extends OncePerRequestFilter {
   private final ParticipantTokenService participantTokens;
   private final ExternalJwtVerifier externalJwt;
   private final SecurityProblemWriter problems;
+  private final MeterRegistry meters;
 
   OllyAuthenticationFilter(
       AuthSettings auth,
       ApiKeyService apiKeys,
       ParticipantTokenService participantTokens,
       ExternalJwtVerifier externalJwt,
-      SecurityProblemWriter problems) {
+      SecurityProblemWriter problems,
+      MeterRegistry meters) {
     this.auth = auth;
     this.apiKeys = apiKeys;
     this.participantTokens = participantTokens;
     this.externalJwt = externalJwt;
     this.problems = problems;
+    this.meters = meters;
   }
 
   @Override
@@ -56,7 +62,8 @@ final class OllyAuthenticationFilter extends OncePerRequestFilter {
     String apiKeyHeader = request.getHeader(API_KEY_HEADER);
 
     if (authorization != null && apiKeyHeader != null) {
-      unauthorized(request, response, "Provide either Authorization or X-Api-Key, not both");
+      unauthorized(
+          request, response, "header", "Provide either Authorization or X-Api-Key, not both");
       return;
     }
 
@@ -82,6 +89,7 @@ final class OllyAuthenticationFilter extends OncePerRequestFilter {
       return;
     }
 
+    recordMetric(principal.method(), "authenticated");
     SecurityContextHolder.getContext()
         .setAuthentication(OllyAuthenticationToken.forPrincipal(principal));
     try (TenantScope.Handle _ = TenantScope.bind(principal.tenantId())) {
@@ -92,7 +100,7 @@ final class OllyAuthenticationFilter extends OncePerRequestFilter {
   private Optional<AuthenticatedPrincipal> authenticateApiKey(
       String rawKey, HttpServletRequest request, HttpServletResponse response) throws IOException {
     if (!auth.apiKey().enabled()) {
-      unauthorized(request, response, "API key authentication is disabled");
+      unauthorized(request, response, "api-key", "API key authentication is disabled");
       return Optional.empty();
     }
     Optional<AuthenticatedPrincipal> resolved =
@@ -100,7 +108,7 @@ final class OllyAuthenticationFilter extends OncePerRequestFilter {
             .authenticate(rawKey)
             .map(key -> new ApiKeyPrincipal(key.tenantId(), key.keyId(), key.name()));
     if (resolved.isEmpty()) {
-      unauthorized(request, response, "Invalid or revoked API key");
+      unauthorized(request, response, "api-key", "Invalid or revoked API key");
     }
     return resolved;
   }
@@ -109,12 +117,13 @@ final class OllyAuthenticationFilter extends OncePerRequestFilter {
       String authorization, HttpServletRequest request, HttpServletResponse response)
       throws IOException {
     if (!authorization.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
-      unauthorized(request, response, "Unsupported Authorization scheme; expected Bearer");
+      unauthorized(
+          request, response, "header", "Unsupported Authorization scheme; expected Bearer");
       return Optional.empty();
     }
     String token = authorization.substring(BEARER_PREFIX.length()).strip();
     if (token.isEmpty()) {
-      unauthorized(request, response, "Missing Bearer token");
+      unauthorized(request, response, "bearer", "Missing Bearer token");
       return Optional.empty();
     }
     if (token.startsWith(ApiKeyService.KEY_PREFIX)) {
@@ -130,12 +139,23 @@ final class OllyAuthenticationFilter extends OncePerRequestFilter {
     if (external.isPresent()) {
       return external;
     }
-    unauthorized(request, response, "Invalid or expired Bearer token");
+    unauthorized(request, response, "bearer", "Invalid or expired Bearer token");
     return Optional.empty();
   }
 
-  private void unauthorized(HttpServletRequest request, HttpServletResponse response, String detail)
+  private void unauthorized(
+      HttpServletRequest request, HttpServletResponse response, String method, String detail)
       throws IOException {
+    recordMetric(method, "rejected");
     problems.write(request, response, HttpStatus.UNAUTHORIZED, "Unauthorized", detail);
+  }
+
+  private void recordMetric(String method, String outcome) {
+    Counter.builder(AUTH_METRIC)
+        .description("HTTP authentication decisions")
+        .tag("method", method)
+        .tag("outcome", outcome)
+        .register(meters)
+        .increment();
   }
 }

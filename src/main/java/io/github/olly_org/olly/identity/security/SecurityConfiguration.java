@@ -3,6 +3,8 @@ package io.github.olly_org.olly.identity.security;
 import io.github.olly_org.olly.OllyProperties;
 import io.github.olly_org.olly.identity.ApiKeyService;
 import io.github.olly_org.olly.identity.ParticipantTokenService;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.DispatcherType;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
@@ -35,11 +37,18 @@ class SecurityConfiguration {
       ApiKeyService apiKeys,
       ParticipantTokenService participantTokens,
       ExternalJwtVerifier externalJwt,
-      SecurityProblemWriter problems)
+      SecurityProblemWriter problems,
+      MeterRegistry meters)
       throws Exception {
     OllyAuthenticationFilter authFilter =
         new OllyAuthenticationFilter(
-            olly.auth(), apiKeys, participantTokens, externalJwt, problems);
+            olly.auth(), apiKeys, participantTokens, externalJwt, problems, meters);
+    Counter missingAuth =
+        Counter.builder(OllyAuthenticationFilter.AUTH_METRIC)
+            .description("HTTP authentication decisions")
+            .tag("method", "none")
+            .tag("outcome", "rejected")
+            .register(meters);
 
     return http.csrf(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
@@ -51,13 +60,15 @@ class SecurityConfiguration {
         .headers(headers -> headers.frameOptions(FrameOptionsConfig::sameOrigin))
         .exceptionHandling(exceptions ->
             exceptions
-                .authenticationEntryPoint((request, response, error) ->
-                    problems.write(
-                        request,
-                        response,
-                        HttpStatus.UNAUTHORIZED,
-                        "Unauthorized",
-                        "Authentication is required"))
+                .authenticationEntryPoint((request, response, error) -> {
+                  missingAuth.increment();
+                  problems.write(
+                      request,
+                      response,
+                      HttpStatus.UNAUTHORIZED,
+                      "Unauthorized",
+                      "Authentication is required");
+                })
                 .accessDeniedHandler((request, response, error) ->
                     problems.write(
                         request,
