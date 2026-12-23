@@ -13,7 +13,10 @@ class KafkaConfigurationTests {
 
   @Test
   void skipsKafkaTopicsWhenEventLogIsInMemory() {
-    runner.run(context -> assertThat(context).doesNotHaveBean(KafkaTopics.class));
+    runner.run(context -> {
+      assertThat(context).doesNotHaveBean(KafkaTopics.class);
+      assertThat(context).doesNotHaveBean(KafkaHealthIndicator.class);
+    });
   }
 
   @Test
@@ -21,7 +24,10 @@ class KafkaConfigurationTests {
     runner
         .withPropertyValues(
             "olly.event-log.type=kafka", "olly.event-log.kafka.bootstrap-servers=127.0.0.1:9092")
-        .run(context -> assertThat(context).hasSingleBean(KafkaTopics.class));
+        .run(context -> {
+          assertThat(context).hasSingleBean(KafkaTopics.class);
+          assertThat(context).hasSingleBean(KafkaHealthIndicator.class);
+        });
   }
 
   @Configuration(proxyBeanMethods = false)

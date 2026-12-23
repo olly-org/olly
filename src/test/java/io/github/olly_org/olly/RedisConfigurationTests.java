@@ -14,7 +14,10 @@ class RedisConfigurationTests {
 
   @Test
   void skipsRedisClientWhenPubSubIsInMemory() {
-    runner.run(context -> assertThat(context).doesNotHaveBean(RedisClient.class));
+    runner.run(context -> {
+      assertThat(context).doesNotHaveBean(RedisClient.class);
+      assertThat(context).doesNotHaveBean(RedisHealthIndicator.class);
+    });
   }
 
   @Test
@@ -22,7 +25,10 @@ class RedisConfigurationTests {
     runner
         .withPropertyValues(
             "olly.pubsub.type=redis", "olly.pubsub.redis.uri=redis://127.0.0.1:6379")
-        .run(context -> assertThat(context).hasSingleBean(RedisClient.class));
+        .run(context -> {
+          assertThat(context).hasSingleBean(RedisClient.class);
+          assertThat(context).hasSingleBean(RedisHealthIndicator.class);
+        });
   }
 
   @Configuration(proxyBeanMethods = false)

@@ -18,13 +18,32 @@ record RoomCommand(
     UUID inputId,
     String inputKind,
     JsonNode payload,
-    Instant timestamp) {
+    Instant timestamp,
+    String replyTo) {
 
   enum Type {
     OPEN,
     JOIN,
     INPUT,
     TICK
+  }
+
+  RoomCommand withReplyTo(String replyTo) {
+    return new RoomCommand(
+        type,
+        commandId,
+        sessionId,
+        tenantId,
+        sessionKind,
+        hostTokenHash,
+        participantId,
+        displayName,
+        tokenHash,
+        inputId,
+        inputKind,
+        payload,
+        timestamp,
+        replyTo);
   }
 
   static RoomCommand open(
@@ -47,7 +66,8 @@ record RoomCommand(
         null,
         null,
         null,
-        now);
+        now,
+        null);
   }
 
   static RoomCommand join(
@@ -70,7 +90,8 @@ record RoomCommand(
         null,
         null,
         null,
-        now);
+        now,
+        null);
   }
 
   static RoomCommand input(
@@ -94,11 +115,13 @@ record RoomCommand(
         inputId,
         inputKind,
         payload,
-        receivedAt);
+        receivedAt,
+        null);
   }
 
   static RoomCommand tick(UUID commandId, Instant now) {
     return new RoomCommand(
-        Type.TICK, commandId, null, null, null, null, null, null, null, null, null, null, now);
+        Type.TICK, commandId, null, null, null, null, null, null, null, null, null, null, now,
+        null);
   }
 }
