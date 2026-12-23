@@ -31,7 +31,7 @@ class StartupReportTests {
         new OllyProperties(
             Mode.STANDALONE,
             new NodeSettings(Set.of(Role.GATEWAY, Role.API, Role.CORE)),
-            new PubSubSettings(PubSubSettings.Type.IN_MEMORY),
+            PubSubSettings.inMemory(),
             new EventLogSettings(EventLogSettings.Type.IN_MEMORY),
             new VotingSettings(Duration.ofSeconds(2)),
             new RoomSettings(List.of()),
@@ -55,7 +55,7 @@ class StartupReportTests {
         new OllyProperties(
             Mode.STANDALONE,
             new NodeSettings(Set.of(Role.GATEWAY, Role.API, Role.CORE)),
-            new PubSubSettings(PubSubSettings.Type.IN_MEMORY),
+            PubSubSettings.inMemory(),
             new EventLogSettings(EventLogSettings.Type.IN_MEMORY),
             new VotingSettings(Duration.ofSeconds(2)),
             new RoomSettings(List.of()),

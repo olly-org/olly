@@ -86,11 +86,46 @@ public record OllyProperties(
    *
    * @param type Pub/sub implementation. In-memory reaches only this instance; use redis when
    *     running multiple instances.
+   * @param redis Redis or Valkey connection settings used when {@code type=redis}.
    */
-  public record PubSubSettings(@DefaultValue("in-memory") Type type) {
+  public record PubSubSettings(
+      @DefaultValue("in-memory") Type type, @DefaultValue RedisSettings redis) {
+    public PubSubSettings {
+      redis = redis == null ? RedisSettings.defaults() : redis;
+    }
+
+    public static PubSubSettings inMemory() {
+      return new PubSubSettings(Type.IN_MEMORY, RedisSettings.defaults());
+    }
+
     public enum Type {
       IN_MEMORY,
       REDIS
+    }
+
+    /**
+     * Redis or Valkey connection settings.
+     *
+     * @param uri Connection URI, e.g. {@code redis://localhost:6379}.
+     * @param keyPrefix Prefix prepended to Redis keys and sharded pub/sub channels.
+     */
+    public record RedisSettings(
+        @DefaultValue("redis://localhost:6379") String uri,
+        @DefaultValue("olly") String keyPrefix) {
+      public RedisSettings {
+        uri = uri == null ? "" : uri.strip();
+        keyPrefix = keyPrefix == null ? "" : keyPrefix.strip();
+        if (uri.isBlank()) {
+          throw new IllegalArgumentException("olly.pubsub.redis.uri must not be blank.");
+        }
+        if (keyPrefix.isBlank()) {
+          throw new IllegalArgumentException("olly.pubsub.redis.key-prefix must not be blank.");
+        }
+      }
+
+      public static RedisSettings defaults() {
+        return new RedisSettings("redis://localhost:6379", "olly");
+      }
     }
   }
 

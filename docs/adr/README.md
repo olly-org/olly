@@ -35,3 +35,4 @@ For more information on ADRs, read [this blog post by Michael Nygard](https://co
 | [0016](0016-use-raw-websocket-for-rooms.md) | Use a raw WebSocket protocol for interactive rooms | Accepted |
 | [0017](0017-authenticate-with-composable-methods-and-credential-scoped-tenants.md) | Authenticate with composable methods and credential-scoped tenants | Accepted |
 | [0018](0018-deliver-cloudevents-over-signed-webhooks.md) | Deliver CloudEvents over signed, SSRF-protected webhooks | Accepted |
+| [0019](0019-use-valkey-sharded-pubsub-and-redis-lua-state.md) | Use Valkey sharded pub/sub and Redis Lua scripts for cluster state | Accepted |
