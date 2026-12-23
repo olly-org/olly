@@ -193,13 +193,13 @@ class RoomEngine implements SmartLifecycle {
             case TICK -> handleTick(roomId, command);
           };
       if (outcome != null) {
-        tracker.succeed(command.commandId(), outcome);
+        tracker.succeed(command.commandId(), command.replyTo(), outcome);
       }
     } catch (RuntimeException e) {
       if (command.type() == RoomCommand.Type.INPUT) {
         recordRejectedInput(e);
       }
-      tracker.fail(command.commandId(), e);
+      tracker.fail(command.commandId(), command.replyTo(), e);
       if (command.type() == RoomCommand.Type.TICK) {
         logger.warn("Tick failed for room {}", roomId, e);
       }

@@ -15,4 +15,9 @@ class KafkaConfiguration {
   KafkaTopics kafkaTopics(OllyProperties olly) {
     return new KafkaTopics(olly.eventLog().kafka());
   }
+
+  @Bean
+  KafkaHealthIndicator kafkaHealthIndicator(OllyProperties olly) {
+    return new KafkaHealthIndicator(olly.eventLog().kafka().bootstrapServers());
+  }
 }

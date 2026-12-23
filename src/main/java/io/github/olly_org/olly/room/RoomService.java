@@ -229,14 +229,15 @@ public class RoomService {
   }
 
   private RoomCommandTracker.Outcome dispatch(UUID roomId, RoomCommand command) {
-    CompletableFuture<RoomCommandTracker.Outcome> future = tracker.register(command.commandId());
+    RoomCommand routed = command.withReplyTo(tracker.nodeId());
+    CompletableFuture<RoomCommandTracker.Outcome> future = tracker.register(routed.commandId());
     try {
-      router.route(roomId, json.writeValueAsBytes(command));
+      router.route(roomId, json.writeValueAsBytes(routed));
     } catch (RuntimeException e) {
-      tracker.cancel(command.commandId());
+      tracker.cancel(routed.commandId());
       throw e;
     }
-    return tracker.await(command.commandId(), future);
+    return tracker.await(routed.commandId(), future);
   }
 
   private RoomSnapshot requireInTenant(UUID roomId) {

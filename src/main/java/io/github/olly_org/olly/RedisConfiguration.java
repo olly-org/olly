@@ -16,4 +16,9 @@ class RedisConfiguration {
   RedisClient redisClient(OllyProperties olly) {
     return RedisClient.create(olly.pubsub().redis().uri());
   }
+
+  @Bean
+  RedisHealthIndicator redisHealthIndicator(RedisClient redisClient) {
+    return new RedisHealthIndicator(redisClient);
+  }
 }
