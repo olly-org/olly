@@ -17,7 +17,7 @@ import org.apache.kafka.common.errors.TopicExistsException;
  * Lazily ensures Olly Kafka topics exist with the configured partition count and replication factor
  * before producers or consumers connect.
  */
-public final class KafkaTopics {
+public class KafkaTopics {
   private final String bootstrapServers;
   private final int partitions;
   private final short replicationFactor;

@@ -12,7 +12,7 @@ import org.springframework.boot.health.contributor.HealthIndicator;
 /**
  * Reports Kafka broker reachability via cluster metadata when {@code olly.event-log.type=kafka}.
  */
-final class KafkaHealthIndicator implements HealthIndicator {
+class KafkaHealthIndicator implements HealthIndicator {
   private static final int TIMEOUT_MS = 3_000;
 
   private final String bootstrapServers;
