@@ -27,6 +27,8 @@ class OllyPropertiesTests {
           .containsExactlyInAnyOrder(Role.API, Role.CORE, Role.GATEWAY);
       assertThat(properties.node().runsAllRoles()).isTrue();
       assertThat(properties.pubsub().type()).isEqualTo(PubSubSettings.Type.IN_MEMORY);
+      assertThat(properties.pubsub().redis().uri()).isEqualTo("redis://localhost:6379");
+      assertThat(properties.pubsub().redis().keyPrefix()).isEqualTo("olly");
       assertThat(properties.eventLog().type()).isEqualTo(EventLogSettings.Type.IN_MEMORY);
       assertThat(properties.voting().closeGrace()).isEqualTo(Duration.ofSeconds(2));
       assertThat(properties.auth().anonymous().enabled()).isTrue();
@@ -72,6 +74,12 @@ class OllyPropertiesTests {
     runner
         .withPropertyValues("olly.integration.max-delivery-attempts=0")
         .run(context -> assertFailsMentioning(context, "olly.integration.max-delivery-attempts"));
+    runner
+        .withPropertyValues("olly.pubsub.redis.uri=")
+        .run(context -> assertFailsMentioning(context, "olly.pubsub.redis.uri"));
+    runner
+        .withPropertyValues("olly.pubsub.redis.key-prefix= ")
+        .run(context -> assertFailsMentioning(context, "olly.pubsub.redis.key-prefix"));
   }
 
   @Test

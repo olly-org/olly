@@ -35,6 +35,7 @@ dependencies {
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1")
     implementation("com.fasterxml.uuid:java-uuid-generator:5.2.0")
     implementation("com.graphql-java:graphql-java-extended-scalars:24.1")
+    implementation("io.lettuce:lettuce-core")
     implementation("org.springframework.modulith:spring-modulith-observability-api")
     implementation("org.springframework.modulith:spring-modulith-starter-core")
     implementation("org.springframework.modulith:spring-modulith-starter-jdbc")
