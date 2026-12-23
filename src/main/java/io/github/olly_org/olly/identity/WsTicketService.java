@@ -14,7 +14,6 @@ import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -32,7 +31,7 @@ public class WsTicketService {
   private static final HexFormat HEX = HexFormat.of();
   private static final int TICKET_RANDOM_BYTES = 32;
 
-  private final ConcurrentHashMap<String, StoredTicket> tickets = new ConcurrentHashMap<>();
+  private final WsTicketStore store;
   private final TenantContext tenants;
   private final CurrentPrincipal principals;
   private final Clock clock;
@@ -40,11 +39,25 @@ public class WsTicketService {
 
   @Autowired
   WsTicketService(
-      OllyProperties olly, TenantContext tenants, CurrentPrincipal principals, Clock clock) {
-    this(tenants, principals, clock, olly.auth().wsTicket().ttl());
+      OllyProperties olly,
+      TenantContext tenants,
+      CurrentPrincipal principals,
+      Clock clock,
+      WsTicketStore store) {
+    this(tenants, principals, clock, olly.auth().wsTicket().ttl(), store);
   }
 
   WsTicketService(TenantContext tenants, CurrentPrincipal principals, Clock clock, Duration ttl) {
+    this(tenants, principals, clock, ttl, new InMemoryWsTicketStore(clock));
+  }
+
+  WsTicketService(
+      TenantContext tenants,
+      CurrentPrincipal principals,
+      Clock clock,
+      Duration ttl,
+      WsTicketStore store) {
+    this.store = store;
     this.tenants = tenants;
     this.principals = principals;
     this.clock = clock;
@@ -58,7 +71,6 @@ public class WsTicketService {
   public IssuedWsTicket issue(UUID roomId, String roomToken) {
     Objects.requireNonNull(roomId, "roomId must not be null");
     Instant now = clock.instant();
-    pruneExpired(now);
 
     AuthenticatedPrincipal principal =
         principals.current().orElseGet(() -> new Anonymous(tenants.currentTenantId()));
@@ -68,9 +80,10 @@ public class WsTicketService {
     Instant expiresAt = now.plus(ttl);
 
     String plaintext = TICKET_PREFIX + randomToken();
-    tickets.put(
+    store.save(
         sha256(plaintext),
-        new StoredTicket(tenantId, principal, roomId, normalizedRoomToken, expiresAt));
+        new StoredWsTicket(tenantId, principal, roomId, normalizedRoomToken, expiresAt),
+        ttl);
     return new IssuedWsTicket(plaintext, roomId, expiresAt);
   }
 
@@ -86,7 +99,7 @@ public class WsTicketService {
     if (!trimmed.startsWith(TICKET_PREFIX)) {
       return Optional.empty();
     }
-    StoredTicket stored = tickets.remove(sha256(trimmed));
+    StoredWsTicket stored = store.consume(sha256(trimmed)).orElse(null);
     if (stored == null) {
       return Optional.empty();
     }
@@ -99,10 +112,6 @@ public class WsTicketService {
     return Optional.of(
         new VerifiedWsTicket(
             stored.tenantId(), stored.principal(), stored.roomId(), stored.roomToken()));
-  }
-
-  private void pruneExpired(Instant now) {
-    tickets.entrySet().removeIf(entry -> !now.isBefore(entry.getValue().expiresAt()));
   }
 
   private static String randomToken() {
@@ -119,11 +128,4 @@ public class WsTicketService {
       throw new IllegalStateException("SHA-256 not available", e);
     }
   }
-
-  private record StoredTicket(
-      UUID tenantId,
-      AuthenticatedPrincipal principal,
-      UUID roomId,
-      String roomToken,
-      Instant expiresAt) {}
 }
