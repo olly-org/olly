@@ -2,14 +2,11 @@ package io.github.olly_org.olly.voting.ingest;
 
 import io.github.olly_org.olly.KafkaTopics;
 import io.github.olly_org.olly.OllyProperties.EventLogSettings.KafkaSettings;
-import io.github.olly_org.olly.session.InteractionKind;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Properties;
-import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -86,7 +83,7 @@ final class KafkaVoteLog implements VoteLog, AutoCloseable {
     if (closed.get()) {
       throw new IllegalStateException("KafkaVoteLog is closed.");
     }
-    byte[] payload = json.writeValueAsBytes(VoteRecord.from(vote));
+    byte[] payload = VoteJson.write(json, vote);
     ProducerRecord<String, byte[]> record =
         new ProducerRecord<>(topic, vote.participantId().toString(), payload);
     try {
@@ -181,7 +178,7 @@ final class KafkaVoteLog implements VoteLog, AutoCloseable {
           continue;
         }
         for (ConsumerRecord<String, byte[]> record : records) {
-          Vote vote = json.readValue(record.value(), VoteRecord.class).toVote();
+          Vote vote = VoteJson.read(json, record.value());
           for (Consumer<Vote> listener : consumers) {
             try {
               listener.accept(vote);
@@ -227,30 +224,6 @@ final class KafkaVoteLog implements VoteLog, AutoCloseable {
     KafkaProducer<String, byte[]> currentProducer = this.producer;
     if (currentProducer != null) {
       currentProducer.close(Duration.ofSeconds(5));
-    }
-  }
-
-  private record VoteRecord(
-      UUID voteId,
-      UUID interactionId,
-      String kind,
-      UUID participantId,
-      String choice,
-      Instant receivedAt) {
-
-    static VoteRecord from(Vote vote) {
-      return new VoteRecord(
-          vote.voteId(),
-          vote.interactionId(),
-          vote.kind().id(),
-          vote.participantId(),
-          vote.choice(),
-          vote.receivedAt());
-    }
-
-    Vote toVote() {
-      return new Vote(
-          voteId, interactionId, new InteractionKind(kind), participantId, choice, receivedAt);
     }
   }
 }
