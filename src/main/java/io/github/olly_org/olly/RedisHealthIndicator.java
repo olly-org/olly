@@ -7,7 +7,7 @@ import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.HealthIndicator;
 
 /** Reports Redis / Valkey reachability via {@code PING} when {@code olly.pubsub.type=redis}. */
-final class RedisHealthIndicator implements HealthIndicator {
+class RedisHealthIndicator implements HealthIndicator {
   private static final long TIMEOUT_SECONDS = 3;
 
   private final RedisClient client;

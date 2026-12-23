@@ -68,7 +68,14 @@ Set these as properties (`olly.*`) or as environment variables.
 | `olly.mode` | `OLLY_MODE` | `standalone` | `standalone`, `cluster` |
 | `olly.node.roles` | `OLLY_NODE_ROLES` | `api,core,gateway` | any of `api`, `core`, `gateway` |
 | `olly.pubsub.type` | `OLLY_PUBSUB_TYPE` | `in-memory` | `in-memory`, `redis` |
+| `olly.pubsub.redis.uri` | `OLLY_PUBSUB_REDIS_URI` | `redis://localhost:6379` | Redis 7+ or Valkey connection URI when `olly.pubsub.type=redis` |
+| `olly.pubsub.redis.key-prefix` | `OLLY_PUBSUB_REDIS_KEYPREFIX` | `olly` | prefix for Redis keys and sharded pub/sub channels |
 | `olly.event-log.type` | `OLLY_EVENTLOG_TYPE` | `in-memory` | `in-memory`, `kafka` |
+| `olly.event-log.kafka.bootstrap-servers` | `OLLY_EVENTLOG_KAFKA_BOOTSTRAPSERVERS` | `localhost:9092` | comma-separated Kafka broker addresses when `olly.event-log.type=kafka` |
+| `olly.event-log.kafka.topic-prefix` | `OLLY_EVENTLOG_KAFKA_TOPICPREFIX` | `olly` | prefix for `<prefix>.votes`, `<prefix>.room-inputs` and `<prefix>.interaction-events` |
+| `olly.event-log.kafka.consumer-group` | `OLLY_EVENTLOG_KAFKA_CONSUMERGROUP` | `olly-core` | base consumer group shared by `core` instances |
+| `olly.event-log.kafka.partitions` | `OLLY_EVENTLOG_KAFKA_PARTITIONS` | `6` | default partition count when creating missing Olly topics |
+| `olly.event-log.kafka.replication-factor` | `OLLY_EVENTLOG_KAFKA_REPLICATIONFACTOR` | `1` | replication factor when creating missing Olly topics |
 | `olly.voting.close-grace` | `OLLY_VOTING_CLOSEGRACE` | `2s` | how long after a close to wait for votes still on their way |
 | `olly.room.blocked-words` | `OLLY_ROOM_BLOCKEDWORDS` | *(empty)* | extra comma-separated words rejected by prompt room moderation |
 | `olly.ui.enabled` | `OLLY_UI_ENABLED` | `true` | serve built-in static UI pages (`false` for headless API-only mode) |
@@ -94,14 +101,39 @@ Set these as properties (`olly.*`) or as environment variables.
 - **standalone**: one instance runs every role.
   Use this for local development and small self-hosted setups.
   In-memory pub/sub and event log are allowed.
-- **cluster**: roles are split across instances.
-  Pub/sub must be `redis` and the event log must be `kafka`.
+- **cluster**: roles are split across instances (`api`, `core`, `gateway`).
+  Pub/sub must be `redis` (Valkey or Redis 7+) and the event log must be `kafka` (Apache Kafka), sharing a PostgreSQL database (see [ADR 0019](docs/adr/0019-use-valkey-sharded-pubsub-and-redis-lua-state.md) and [ADR 0020](docs/adr/0020-shard-votes-and-rooms-with-kafka-and-kafka-streams.md)).
 
 Olly refuses to start if the settings don't fit together.
 For example, a standalone instance without all three roles, or a cluster using in-memory pub/sub, fails at startup with a message naming the property to fix.
 
-Cluster mode is not available yet.
-The Redis and Kafka backends are planned for a later release.
+### Running in cluster mode
+
+Point all nodes at the same PostgreSQL database, Valkey/Redis 7+ server, Apache Kafka cluster, and persistent `OLLY_AUTH_PARTICIPANTJWT_SECRET`, then start each role independently:
+
+```sh
+# Common environment for every node
+export OLLY_MODE=cluster
+export OLLY_PUBSUB_TYPE=redis
+export OLLY_PUBSUB_REDIS_URI=redis://valkey:6379
+export OLLY_EVENTLOG_TYPE=kafka
+export OLLY_EVENTLOG_KAFKA_BOOTSTRAPSERVERS=kafka:9092
+export SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/olly
+export SPRING_DATASOURCE_USERNAME=olly
+export SPRING_DATASOURCE_PASSWORD=olly
+export OLLY_AUTH_PARTICIPANTJWT_SECRET="replace-with-a-32-char-or-longer-secret"
+
+# Start stateful core processors (scale horizontally across Kafka partitions)
+OLLY_NODE_ROLES=core SERVER_PORT=8081 java -jar olly.jar
+
+# Start stateless HTTP API nodes (REST + GraphQL queries/mutations)
+OLLY_NODE_ROLES=api SERVER_PORT=8080 java -jar olly.jar
+
+# Start stateless gateway nodes (SSE, GraphQL subscriptions, raw room WebSockets)
+OLLY_NODE_ROLES=gateway SERVER_PORT=8082 java -jar olly.jar
+```
+
+When `olly.pubsub.type=redis` or `olly.event-log.type=kafka` is enabled, `/actuator/health` automatically registers `redis` and `kafka` health indicators (omitted in standalone mode so local setups start no Redis or Kafka clients).
 
 ### Roles
 
@@ -117,8 +149,8 @@ A standalone instance keeps its data in an H2 database file at `./data/olly`, re
 H2 is for trying Olly out.
 For real use, point it at PostgreSQL with `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`.
 
-Votes are held in memory until an interaction closes. An interaction that is open during a restart loses its votes, takes no new ones and gets no result: close it and create a new one.
-Active room snapshots are also held in memory in standalone mode; scores already awarded to a session's leaderboard survive restarts.
+In standalone mode, votes and active room snapshots are held in memory; an interaction open during a restart loses its votes, while scores already awarded to a session's leaderboard survive restarts.
+In cluster mode, votes flow through Kafka (`<prefix>.votes`) and are aggregated across partitions with Kafka Streams into Valkey/Redis (`RedisTallyView`), active room snapshots and absolute deadlines are persisted in Valkey/Redis (`RedisRoomStateStore`) so rooms survive `core` failover, and single-use WebSocket tickets minted on `api` nodes are redeemed atomically on `gateway` nodes via `GETDEL`.
 
 ### Metrics
 
