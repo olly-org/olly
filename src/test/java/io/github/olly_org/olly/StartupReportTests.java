@@ -32,7 +32,7 @@ class StartupReportTests {
             Mode.STANDALONE,
             new NodeSettings(Set.of(Role.GATEWAY, Role.API, Role.CORE)),
             PubSubSettings.inMemory(),
-            new EventLogSettings(EventLogSettings.Type.IN_MEMORY),
+            EventLogSettings.inMemory(),
             new VotingSettings(Duration.ofSeconds(2)),
             new RoomSettings(List.of()),
             AuthSettings.defaults(),
@@ -56,7 +56,7 @@ class StartupReportTests {
             Mode.STANDALONE,
             new NodeSettings(Set.of(Role.GATEWAY, Role.API, Role.CORE)),
             PubSubSettings.inMemory(),
-            new EventLogSettings(EventLogSettings.Type.IN_MEMORY),
+            EventLogSettings.inMemory(),
             new VotingSettings(Duration.ofSeconds(2)),
             new RoomSettings(List.of()),
             new AuthSettings(

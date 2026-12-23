@@ -36,3 +36,4 @@ For more information on ADRs, read [this blog post by Michael Nygard](https://co
 | [0017](0017-authenticate-with-composable-methods-and-credential-scoped-tenants.md) | Authenticate with composable methods and credential-scoped tenants | Accepted |
 | [0018](0018-deliver-cloudevents-over-signed-webhooks.md) | Deliver CloudEvents over signed, SSRF-protected webhooks | Accepted |
 | [0019](0019-use-valkey-sharded-pubsub-and-redis-lua-state.md) | Use Valkey sharded pub/sub and Redis Lua scripts for cluster state | Accepted |
+| [0020](0020-shard-votes-and-rooms-with-kafka-and-kafka-streams.md) | Shard votes and rooms with Kafka and Kafka Streams | Accepted |
