@@ -30,6 +30,11 @@ class OllyPropertiesTests {
       assertThat(properties.pubsub().redis().uri()).isEqualTo("redis://localhost:6379");
       assertThat(properties.pubsub().redis().keyPrefix()).isEqualTo("olly");
       assertThat(properties.eventLog().type()).isEqualTo(EventLogSettings.Type.IN_MEMORY);
+      assertThat(properties.eventLog().kafka().bootstrapServers()).isEqualTo("localhost:9092");
+      assertThat(properties.eventLog().kafka().topicPrefix()).isEqualTo("olly");
+      assertThat(properties.eventLog().kafka().consumerGroup()).isEqualTo("olly-core");
+      assertThat(properties.eventLog().kafka().partitions()).isEqualTo(6);
+      assertThat(properties.eventLog().kafka().replicationFactor()).isEqualTo((short) 1);
       assertThat(properties.voting().closeGrace()).isEqualTo(Duration.ofSeconds(2));
       assertThat(properties.auth().anonymous().enabled()).isTrue();
       assertThat(properties.auth().apiKey().enabled()).isTrue();
@@ -80,6 +85,21 @@ class OllyPropertiesTests {
     runner
         .withPropertyValues("olly.pubsub.redis.key-prefix= ")
         .run(context -> assertFailsMentioning(context, "olly.pubsub.redis.key-prefix"));
+    runner
+        .withPropertyValues("olly.event-log.kafka.bootstrap-servers=")
+        .run(context -> assertFailsMentioning(context, "olly.event-log.kafka.bootstrap-servers"));
+    runner
+        .withPropertyValues("olly.event-log.kafka.topic-prefix= ")
+        .run(context -> assertFailsMentioning(context, "olly.event-log.kafka.topic-prefix"));
+    runner
+        .withPropertyValues("olly.event-log.kafka.consumer-group= ")
+        .run(context -> assertFailsMentioning(context, "olly.event-log.kafka.consumer-group"));
+    runner
+        .withPropertyValues("olly.event-log.kafka.partitions=0")
+        .run(context -> assertFailsMentioning(context, "olly.event-log.kafka.partitions"));
+    runner
+        .withPropertyValues("olly.event-log.kafka.replication-factor=0")
+        .run(context -> assertFailsMentioning(context, "olly.event-log.kafka.replication-factor"));
   }
 
   @Test

@@ -134,11 +134,78 @@ public record OllyProperties(
    *
    * @param type Event log implementation. In-memory reaches only this instance and is lost on
    *     restart; use kafka when running multiple instances.
+   * @param kafka Kafka broker and topic settings used when {@code type=kafka}.
    */
-  public record EventLogSettings(@DefaultValue("in-memory") Type type) {
+  public record EventLogSettings(
+      @DefaultValue("in-memory") Type type, @DefaultValue KafkaSettings kafka) {
+    public EventLogSettings {
+      kafka = kafka == null ? KafkaSettings.defaults() : kafka;
+    }
+
+    public static EventLogSettings inMemory() {
+      return new EventLogSettings(Type.IN_MEMORY, KafkaSettings.defaults());
+    }
+
     public enum Type {
       IN_MEMORY,
       KAFKA
+    }
+
+    /**
+     * Apache Kafka connection and topic settings.
+     *
+     * @param bootstrapServers Comma-separated {@code host:port} Kafka bootstrap servers.
+     * @param topicPrefix Prefix prepended to Olly Kafka topic names.
+     * @param consumerGroup Base consumer group prefix shared by {@code core} instances.
+     * @param partitions Default partition count when creating missing Olly topics.
+     * @param replicationFactor Replication factor when creating missing Olly topics.
+     */
+    public record KafkaSettings(
+        @DefaultValue("localhost:9092") String bootstrapServers,
+        @DefaultValue("olly") String topicPrefix,
+        @DefaultValue("olly-core") String consumerGroup,
+        @DefaultValue("6") int partitions,
+        @DefaultValue("1") short replicationFactor) {
+      public KafkaSettings {
+        bootstrapServers = bootstrapServers == null ? "" : bootstrapServers.strip();
+        topicPrefix = topicPrefix == null ? "" : topicPrefix.strip();
+        consumerGroup = consumerGroup == null ? "" : consumerGroup.strip();
+        if (bootstrapServers.isBlank()) {
+          throw new IllegalArgumentException(
+              "olly.event-log.kafka.bootstrap-servers must not be blank.");
+        }
+        if (topicPrefix.isBlank()) {
+          throw new IllegalArgumentException(
+              "olly.event-log.kafka.topic-prefix must not be blank.");
+        }
+        if (consumerGroup.isBlank()) {
+          throw new IllegalArgumentException(
+              "olly.event-log.kafka.consumer-group must not be blank.");
+        }
+        if (partitions < 1) {
+          throw new IllegalArgumentException("olly.event-log.kafka.partitions must be at least 1.");
+        }
+        if (replicationFactor < 1) {
+          throw new IllegalArgumentException(
+              "olly.event-log.kafka.replication-factor must be at least 1.");
+        }
+      }
+
+      public static KafkaSettings defaults() {
+        return new KafkaSettings("localhost:9092", "olly", "olly-core", 6, (short) 1);
+      }
+
+      public String votesTopic() {
+        return topicPrefix + ".votes";
+      }
+
+      public String roomInputsTopic() {
+        return topicPrefix + ".room-inputs";
+      }
+
+      public String interactionEventsTopic() {
+        return topicPrefix + ".interaction-events";
+      }
     }
   }
 
