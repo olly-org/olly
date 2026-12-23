@@ -1,6 +1,8 @@
 package io.github.olly_org.olly.voting.tally;
 
 import io.github.olly_org.olly.ConditionalOnRole;
+import io.github.olly_org.olly.OllyProperties;
+import io.github.olly_org.olly.OllyProperties.EventLogSettings;
 import io.github.olly_org.olly.OllyProperties.NodeSettings.Role;
 import io.github.olly_org.olly.realtime.pubsub.PubSub;
 import io.github.olly_org.olly.session.InteractionKind;
@@ -23,6 +25,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -47,7 +50,27 @@ class LiveTally implements SmartLifecycle {
   private final PubSub pubSub;
   private final JsonMapper json;
   private final Counter published;
+  private final boolean publishLiveSnapshots;
   private VoteLog.Subscription subscription;
+
+  @Autowired
+  LiveTally(
+      VoteLog log,
+      Recipes recipes,
+      TallyView view,
+      PubSub pubSub,
+      JsonMapper json,
+      MeterRegistry meters,
+      OllyProperties olly) {
+    this(
+        log,
+        recipes,
+        view,
+        pubSub,
+        json,
+        meters,
+        olly.eventLog().type() != EventLogSettings.Type.KAFKA);
+  }
 
   LiveTally(
       VoteLog log,
@@ -56,11 +79,23 @@ class LiveTally implements SmartLifecycle {
       PubSub pubSub,
       JsonMapper json,
       MeterRegistry meters) {
+    this(log, recipes, view, pubSub, json, meters, true);
+  }
+
+  private LiveTally(
+      VoteLog log,
+      Recipes recipes,
+      TallyView view,
+      PubSub pubSub,
+      JsonMapper json,
+      MeterRegistry meters,
+      boolean publishLiveSnapshots) {
     this.log = log;
     this.recipes = recipes;
     this.view = view;
     this.pubSub = pubSub;
     this.json = json;
+    this.publishLiveSnapshots = publishLiveSnapshots;
     this.published =
         Counter.builder("olly.tally.snapshots")
             .description("Tally snapshots published")
@@ -100,6 +135,9 @@ class LiveTally implements SmartLifecycle {
 
   @Scheduled(fixedDelay = PUBLISH_INTERVAL_MS)
   synchronized void publishChanges() {
+    if (!publishLiveSnapshots) {
+      return;
+    }
     tallies.values().forEach(live -> live.snapshotIfChanged().ifPresent(this::publish));
   }
 
@@ -112,7 +150,8 @@ class LiveTally implements SmartLifecycle {
     if (live == null) {
       return Optional.empty();
     }
-    return Optional.of(live.finish(closedAt));
+    long minSeq = view.latest(interactionId).map(TallySnapshot::seq).orElse(0L);
+    return Optional.of(live.finish(closedAt, minSeq));
   }
 
   void publish(TallySnapshot snapshot) {
@@ -192,10 +231,11 @@ class LiveTally implements SmartLifecycle {
      * Recounts the votes received at or before closedAt, in the order they arrived, so a vote
      * changed after the close still counts as it was.
      */
-    Finished finish(Instant closedAt) {
+    Finished finish(Instant closedAt, long minSeq) {
       Aggregate recount = recipe.aggregator().start();
       votes.stream().filter(vote -> !vote.receivedAt().isAfter(closedAt)).forEach(recount::apply);
-      TallySnapshot snapshot = new TallySnapshot(interactionId, ++seq, withOffered(recount));
+      seq = Math.max(seq, minSeq) + 1;
+      TallySnapshot snapshot = new TallySnapshot(interactionId, seq, withOffered(recount));
       ResolutionContext context = new ResolutionContext(openedAt, closedAt, correctChoice);
       return new Finished(snapshot, recipe, sessionId, recount.votes(), context);
     }

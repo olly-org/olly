@@ -37,6 +37,7 @@ dependencies {
     implementation("com.graphql-java:graphql-java-extended-scalars:24.1")
     implementation("io.lettuce:lettuce-core")
     implementation("org.apache.kafka:kafka-clients")
+    implementation("org.apache.kafka:kafka-streams")
     implementation("org.springframework.modulith:spring-modulith-observability-api")
     implementation("org.springframework.modulith:spring-modulith-starter-core")
     implementation("org.springframework.modulith:spring-modulith-starter-jdbc")
@@ -59,6 +60,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-kafka")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.awaitility:awaitility")
+    testImplementation("org.apache.kafka:kafka-streams-test-utils")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
